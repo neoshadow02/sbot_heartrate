@@ -93,19 +93,32 @@ public static class Program
         Assert(plugin.CPH.RunActions.Contains("[Heart Rate] - OnHeartRateZoneChanged"), "OnHeartRateZoneChanged triggered");
         Assert(plugin.CPH.RunActions.Contains("[Heart Rate] - OnHeartRateThresholdReached"), "OnHeartRateThresholdReached triggered");
 
-        // 5. Multi-Sensor Manager with SimulatedAntTransport (2 sensors + Disconnect)
+        // 5. Empty default sensors + Multi-Sensor Manager with SimulatedAntTransport (2 sensors + Disconnect + Upsert)
+        Assert(settings.SavedSensors.Count == 0, "Default settings have 0 saved sensors (no auto wildcard)");
         var sim = new CPHInline.SimulatedAntTransport();
         var received = new List<CPHInline.HeartRateSample>();
+        settings.SavedSensors.Add(new CPHInline.SensorProfile { Name = "Haupt-Sensor", Slug = "primary", DeviceNumber = 42819, AutoConnect = true, IsPrimary = true });
         settings.SavedSensors.Add(new CPHInline.SensorProfile { Name = "Co-Streamer", Slug = "costreamer", DeviceNumber = 19044, AutoConnect = true, IsPrimary = false });
         using (var mgr = new CPHInline.AntPlusHrmManager(sim, s => received.Add(s), null, null, null))
         {
             Assert(mgr.Start(settings, new byte[8], ""), "Multi-sensor manager started");
-            sim.InjectBroadcast(0, 0, 86);
+            sim.InjectBroadcast(0, 42819, 86);
             sim.InjectBroadcast(1, 19044, 134);
             Assert(received.Count == 2 && received[0].Bpm == 86 && received[1].Bpm == 134, "Both sensors received live BPM");
             mgr.DisconnectSensor(19044);
             Assert(received.Count == 3 && !received[2].Connected, "DisconnectSensor emits connected=false");
+            // Ensure disconnected sensor stays disconnected even if Start/reconnect runs
+            Assert(mgr.Start(settings, new byte[8], ""), "Manager restart preserves manual disconnect");
+            sim.InjectBroadcast(1, 19044, 140);
+            Assert(received.Count == 3, "Manually disconnected sensor does not auto-reconnect");
+            // Upsert sensor (rename + ID change)
+            var updated = new CPHInline.SensorProfile { Name = "Brustgurt Neu", Slug = CPHInline.MakeUniqueSlug("Brustgurt Neu", settings.SavedSensors), DeviceNumber = 55555, AutoConnect = true, IsPrimary = true };
+            mgr.UpsertSensor(42819, updated, true);
+            sim.InjectBroadcast(0, 55555, 112);
+            Assert(received.Count >= 4 && received[received.Count - 1].DeviceNumber == 55555 && received[received.Count - 1].Bpm == 112, "UpsertSensor reconnects with new ID");
         }
+        Assert(CPHInline.MakeUniqueSlug("Co-Streamer", settings.SavedSensors) == "co_streamer", "MakeUniqueSlug sanitizes name");
+        Assert(CPHInline.MakeUniqueSlug("Primary", settings.SavedSensors) == "primary_2", "MakeUniqueSlug deduplicates existing slug");
 
         Console.WriteLine("ALL TESTS PASSED!");
         return 0;

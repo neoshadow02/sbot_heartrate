@@ -18,7 +18,8 @@
     <PropertyGroup>
       <TestableMainCsPath>$(IntermediateOutputPath)TestableMain.g.cs</TestableMainCsPath>
     </PropertyGroup>
-    <Exec Command="python3 -c &quot;import pathlib; s = pathlib.Path('../main.cs').read_text(encoding='utf-8').replace('public class CPHInline', 'public class CPHInline : MockCPHBase', 1); p = pathlib.Path(r'$(TestableMainCsPath)'); p.parent.mkdir(parents=True, exist_ok=True); p.write_text(s, encoding='utf-8')&quot;" />
+    <Exec Condition="'$(OS)' != 'Windows_NT'" Command="python3 -c &quot;import pathlib; s = pathlib.Path('../main.cs').read_text(encoding='utf-8').replace('public class CPHInline', 'public class CPHInline : MockCPHBase', 1); p = pathlib.Path(r'$(TestableMainCsPath)'); p.parent.mkdir(parents=True, exist_ok=True); p.write_text(s, encoding='utf-8')&quot;" />
+    <Exec Condition="'$(OS)' == 'Windows_NT'" Command="powershell -NoProfile -Command &quot;$s = [System.IO.File]::ReadAllText('../main.cs'); $i = $s.IndexOf('public class CPHInline'); $s = $s.Substring(0, $i) + 'public class CPHInline : MockCPHBase' + $s.Substring($i + 22); [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName('$(TestableMainCsPath)')) | Out-Null; [System.IO.File]::WriteAllText('$(TestableMainCsPath)', $s)&quot;" />
     <ItemGroup>
       <Compile Include="$(TestableMainCsPath)" />
     </ItemGroup>

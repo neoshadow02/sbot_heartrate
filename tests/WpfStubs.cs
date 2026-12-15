@@ -6,6 +6,8 @@ using System.Windows.Threading;
 namespace System.Windows
 {
     public enum WindowState { Normal, Minimized, Maximized }
+    public enum WindowStartupLocation { Manual, CenterScreen, CenterOwner }
+    public enum ResizeMode { NoResize, CanMinimize, CanResize, CanResizeWithGrip }
     public enum Visibility { Visible, Hidden, Collapsed }
     public enum TextWrapping { NoWrap, Wrap }
     public enum VerticalAlignment { Top, Center, Bottom, Stretch }
@@ -41,11 +43,18 @@ namespace System.Windows
         public string Title { get; set; }
         public ImageSource Icon { get; set; }
         public WindowState WindowState { get; set; }
+        public WindowStartupLocation WindowStartupLocation { get; set; }
+        public ResizeMode ResizeMode { get; set; }
+        public Window Owner { get; set; }
+        public Brush Background { get; set; }
+        public Brush Foreground { get; set; }
+        public object Content { get; set; }
         public Dispatcher Dispatcher { get; } = Dispatcher.CurrentDispatcher;
         public event EventHandler SourceInitialized;
         public event EventHandler Closed;
         public object FindName(string name) { return null; }
         public void Show() { SourceInitialized?.Invoke(this, EventArgs.Empty); }
+        public bool? ShowDialog() { SourceInitialized?.Invoke(this, EventArgs.Empty); return true; }
         public bool Activate() { return true; }
         public void Close() { Closed?.Invoke(this, EventArgs.Empty); }
     }
@@ -76,10 +85,14 @@ namespace System.Windows.Controls
         public string Text { get; set; }
         public int CaretIndex { get; set; }
         public bool IsReadOnly { get; set; }
+        public Brush Background { get; set; }
+        public Brush Foreground { get; set; }
+        public Brush BorderBrush { get; set; }
+        public Thickness Padding { get; set; }
         public event EventHandler TextChanged;
     }
     public class PasswordBox : UIElement { public string Password { get; set; } }
-    public class CheckBox : UIElement { public bool? IsChecked { get; set; } }
+    public class CheckBox : UIElement { public object Content { get; set; } public Brush Foreground { get; set; } public bool? IsChecked { get; set; } }
     public class RadioButton : UIElement { public bool? IsChecked { get; set; } public event EventHandler Checked; }
     public class ComboBox : UIElement
     {
@@ -94,13 +107,24 @@ namespace System.Windows.Controls
         public List<object> Items { get; } = new List<object>();
         public object SelectedItem { get; set; }
         public int SelectedIndex { get; set; } = -1;
+        public Brush Background { get; set; }
+        public Brush Foreground { get; set; }
+        public Brush BorderBrush { get; set; }
         public event EventHandler SelectionChanged;
+        public event EventHandler MouseDoubleClick;
     }
     public class Slider : UIElement { public double Value { get; set; } public event EventHandler ValueChanged; }
     public class Border : UIElement { public Brush Background { get; set; } public Brush BorderBrush { get; set; } }
     public class WrapPanel : UIElement { public List<UIElement> Children { get; } = new List<UIElement>(); }
+    public class StackPanel : UIElement
+    {
+        public Orientation Orientation { get; set; }
+        public HorizontalAlignment HorizontalAlignment { get; set; }
+        public List<UIElement> Children { get; } = new List<UIElement>();
+    }
 }
 
+namespace System.Windows.Shapes { public class Ellipse : UIElement { public Brush Fill { get; set; } } }
 namespace System.Windows.Controls.Primitives { public class ToggleButton : System.Windows.Controls.Button { } }
 namespace System.Windows.Input { public static class Cursors { public static readonly object Hand = new object(); } }
 namespace System.Windows.Interop { public class WindowInteropHelper { public WindowInteropHelper(Window w) { } public IntPtr Handle { get { return IntPtr.Zero; } } } }
