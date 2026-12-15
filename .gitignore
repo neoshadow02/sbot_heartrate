@@ -53,3 +53,16 @@ dkms.conf
 
 # debug information files
 *.dwo
+
+# Streamer.bot Plugin Runtime & Secrets
+plugins/
+github_token.txt
+ant_network_key.txt
+settings.json
+*_jwt.txt
+
+# .NET Test Build Artifacts
+tests/bin/
+tests/obj/
+__pycache__/
+*.pyc

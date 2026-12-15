@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>sbot_heartrate — Live Test Overlay</title>
+  <style>
+    :root {
+      --bg: rgba(22, 22, 28, 0.88);
+      --border: rgba(145, 70, 255, 0.45);
+      --text: #f0f0f8;
+      --muted: #9a9ab0;
+      --resting: #38bdf8;
+      --normal: #22c55e;
+      --elevated: #f59e0b;
+      --high: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: transparent;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      color: var(--text);
+      padding: 12px;
+      overflow: hidden;
+    }
+    #stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-width: 340px;
+    }
+    .card {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 12px 16px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+      transition: border-color 0.25s ease, opacity 0.25s ease;
+    }
+    .card.disconnected { opacity: 0.55; }
+    .card.zone-resting { border-color: var(--resting); }
+    .card.zone-normal { border-color: var(--normal); }
+    .card.zone-elevated { border-color: var(--elevated); }
+    .card.zone-high { border-color: var(--high); box-shadow: 0 0 20px rgba(239, 68, 68, 0.35); }
+    .heart {
+      font-size: 32px;
+      line-height: 1;
+      transform-origin: center;
+      animation: pulse var(--beat-dur, 1s) ease-in-out infinite;
+    }
+    .card.disconnected .heart { animation: none; filter: grayscale(1); }
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); }
+      18% { transform: scale(1.22); }
+      35% { transform: scale(1); }
+    }
+    .metrics { flex: 1; min-width: 0; }
+    .bpm-row { display: flex; align-items: baseline; gap: 6px; }
+    .bpm { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .unit { font-size: 13px; color: var(--muted); font-weight: 600; }
+    .sensor-name { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid currentColor;
+    }
+    .zone-resting .badge { color: var(--resting); }
+    .zone-normal .badge { color: var(--normal); }
+    .zone-elevated .badge { color: var(--elevated); }
+    .zone-high .badge { color: var(--high); }
+    .ws-status {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 6px;
+      opacity: 0.8;
+    }
+  </style>
+</head>
+<body>
+  <div id="stack"></div>
+  <div id="wsStatus" class="ws-status">Verbinde mit Streamer.bot WebSocket...</div>
+
+  <script>
+    (function () {
+      const params = new URLSearchParams(window.location.search);
+      const wsUrl = params.get("ws") || "ws://127.0.0.1:8080/";
+      const sensorFilter = (params.get("sensor") || "primary").toLowerCase();
+      const eventName = params.get("event") || "heartrate:update";
+      const hideStatus = params.get("status") === "0";
+
+      const stackEl = document.getElementById("stack");
+      const statusEl = document.getElementById("wsStatus");
+      if (hideStatus) statusEl.style.display = "none";
+
+      const sensors = new Map();
+      let ws = null;
+      let reconnectDelay = 1000;
+
+      function setStatus(text) {
+        if (!hideStatus) statusEl.textContent = text;
+      }
+
+      function matchesFilter(data) {
+        if (sensorFilter === "all") return true;
+        if (sensorFilter === "primary") return data.isPrimary !== false;
+        const slug = String(data.sensorSlug || "").toLowerCase();
+        const id = String(data.sensorId || "");
+        return slug === sensorFilter || id === sensorFilter;
+      }
+
+      function render() {
+        stackEl.innerHTML = "";
+        if (sensors.size === 0) {
+          const empty = document.createElement("div");
+          empty.className = "card disconnected";
+          empty.innerHTML =
+            '<div class="heart">❤️</div>' +
+            '<div class="metrics"><div class="bpm-row"><span class="bpm">--</span><span class="unit">BPM</span></div>' +
+            '<div class="sensor-name">Warte auf Sensor-Daten...</div></div>' +
+            '<div class="badge">OFFLINE</div>';
+          stackEl.appendChild(empty);
+          return;
+        }
+
+        sensors.forEach((data) => {
+          const card = document.createElement("div");
+          const zone = String(data.zone || "normal").toLowerCase();
+          const connected = !!data.connected;
+          const bpm = Number(data.bpm) || 0;
+          const beatSec = bpm > 25 ? Math.max(0.28, Math.min(2.0, 60 / bpm)) : 1.0;
+
+          card.className = "card zone-" + zone + (connected ? "" : " disconnected");
+          card.style.setProperty("--beat-dur", beatSec.toFixed(2) + "s");
+
+          const heart = document.createElement("div");
+          heart.className = "heart";
+          heart.textContent = "❤️";
+
+          const metrics = document.createElement("div");
+          metrics.className = "metrics";
+          const bpmRow = document.createElement("div");
+          bpmRow.className = "bpm-row";
+          const bpmSpan = document.createElement("span");
+          bpmSpan.className = "bpm";
+          bpmSpan.textContent = connected && bpm > 0 ? String(bpm) : "--";
+          const unitSpan = document.createElement("span");
+          unitSpan.className = "unit";
+          unitSpan.textContent = "BPM";
+          bpmRow.appendChild(bpmSpan);
+          bpmRow.appendChild(unitSpan);
+
+          const nameDiv = document.createElement("div");
+          nameDiv.className = "sensor-name";
+          nameDiv.textContent = data.sensorName || "ANT+ Sensor";
+          metrics.appendChild(bpmRow);
+          metrics.appendChild(nameDiv);
+
+          const badge = document.createElement("div");
+          badge.className = "badge";
+          badge.textContent = connected ? zone.toUpperCase() : "OFFLINE";
+
+          card.appendChild(heart);
+          card.appendChild(metrics);
+          card.appendChild(badge);
+          stackEl.appendChild(card);
+        });
+      }
+
+      function handlePayload(msg) {
+        if (!msg || typeof msg !== "object") return;
+        let payload = msg;
+        if (typeof msg.data === "string") {
+          try { payload = JSON.parse(msg.data); } catch (_) { return; }
+        }
+        if (payload.event !== eventName || !payload.data) return;
+        const d = payload.data;
+        if (!matchesFilter(d)) return;
+        const key = String(d.sensorSlug || d.sensorId || "primary");
+        sensors.set(key, d);
+        render();
+      }
+
+      function connect() {
+        try {
+          ws = new WebSocket(wsUrl);
+        } catch (err) {
+          setStatus("WebSocket Fehler — Retry in " + (reconnectDelay / 1000) + "s");
+          scheduleReconnect();
+          return;
+        }
+
+        ws.onopen = function () {
+          reconnectDelay = 1000;
+          setStatus("Verbunden (" + wsUrl + ")");
+        };
+
+        ws.onmessage = function (ev) {
+          try {
+            const parsed = JSON.parse(ev.data);
+            handlePayload(parsed);
+          } catch (_) { /* ignore non-JSON frames */ }
+        };
+
+        ws.onclose = function () {
+          setStatus("Getrennt — Reconnect in " + (reconnectDelay / 1000) + "s...");
+          scheduleReconnect();
+        };
+
+        ws.onerror = function () {
+          try { ws.close(); } catch (_) {}
+        };
+      }
+
+      function scheduleReconnect() {
+        setTimeout(connect, reconnectDelay);
+        reconnectDelay = Math.min(10000, Math.round(reconnectDelay * 1.5));
+      }
+
+      render();
+      connect();
+    })();
+  </script>
+</body>
+</html>

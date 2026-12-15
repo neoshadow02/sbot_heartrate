@@ -1,0 +1,3544 @@
+// =============================================================================
+// sbot_heartrate — ANT+ Multi-Sensor Heart Rate Monitor Plugin for Streamer.bot
+// Compatible with: C# 7.3 / .NET Framework 4.8 (Streamer.bot v1.0.7+)
+// License: Apache-2.0
+//
+// Architecture:
+//   1. ANT+ Multi-Sensor Reader (IAntPlusTransport, AntManagedReflectionTransport,
+//      SimulatedAntTransport, AntPlusHrmManager — up to 8 HRM channels/stick,
+//      Device Type 120, RF 57, Period 8070, Byte 7 Computed Heart Rate BPM).
+//   2. Streamer.bot Bridge & State Manager (HeartRateBridgeService — change/
+//      throttle filter, persistent Global Variables, OnHeartRateUpdated,
+//      cooldown-protected OnHeartRateZoneChanged & OnHeartRateThresholdReached,
+//      Custom WebSocket JSON broadcast).
+//   3. Configuration, Persistence, i18n (8 languages + custom), Dual-Channel
+//      GitHub Updater (stable/dev + SHA256SUMS + Rollback) & WPF Dark-Mode GUI.
+// =============================================================================
+
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.IO.Compression;
+using System.Net;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+
+public class CPHInline : IDisposable
+{
+    // -------------------------------------------------------------------------
+    // PLUGIN METADATA & CONSTANTS
+    // -------------------------------------------------------------------------
+    private const string ScriptVersion = "1.0.0-dev";
+    private const string BuiltDevSha = "";
+    private const string DefaultUpdateChannel = "dev";
+    private const bool RequireSha256Verification = true;
+    private const string LogTag = "[Heart Rate]";
+    private const string GlobalPrefix = "sbot_heartrate_";
+    private const string GitHubRepoOwner = "neoshadow02";
+    private const string GitHubRepoName = "sbot_heartrate";
+    private const string GitHubRepoUrl = "https://github.com/" + GitHubRepoOwner + "/" + GitHubRepoName;
+    private const string GitHubLatestReleaseUrl = "https://api.github.com/repos/" + GitHubRepoOwner + "/" + GitHubRepoName + "/releases/latest";
+    private const string GitHubDevCommitUrl = "https://api.github.com/repos/" + GitHubRepoOwner + "/" + GitHubRepoName + "/commits/dev";
+    private const string GitHubDevCommitsListUrl = "https://api.github.com/repos/" + GitHubRepoOwner + "/" + GitHubRepoName + "/commits?sha=dev&per_page=15";
+    private const string GitHubReleasesListUrl = "https://api.github.com/repos/" + GitHubRepoOwner + "/" + GitHubRepoName + "/releases?per_page=10";
+    private const string GitHubReleasesFallbackUrl = "https://github.com/" + GitHubRepoOwner + "/" + GitHubRepoName + "/releases/latest";
+    private const string GitHubDevBranchUrl = "https://github.com/" + GitHubRepoOwner + "/" + GitHubRepoName + "/tree/dev";
+    private const string GitHubReleaseUrlPrefix = "https://github.com/" + GitHubRepoOwner + "/" + GitHubRepoName + "/";
+    private const string GitHubRawFileUrlTemplate = "https://raw.githubusercontent.com/" + GitHubRepoOwner + "/" + GitHubRepoName + "/{0}/{1}";
+
+    private const string PluginsRootFolderName = "plugins";
+    private const string PluginDataFolderName = "data";
+    private const string PluginBackupsFolderName = "backups";
+    private const string PluginUpdatesFolderName = "updates";
+    private const string PluginLibFolderName = "lib";
+    private const string PluginSettingsFileName = "settings.json";
+    private const string PluginReadmeLinkFileName = "readme.lnk";
+    private const string PluginReadmeUrlFallbackFileName = "readme.url";
+    private const string GitHubTokenFileName = "github_token.txt";
+    private const string AntNetworkKeyFileName = "ant_network_key.txt";
+    private const string GitHubTokenEnvVar = "SBOT_HEARTRATE_GITHUB_TOKEN";
+    private const string Sha256SumsFileName = "SHA256SUMS";
+
+    private const int MaxSettingsBackups = 10;
+    private const int MaxAntChannels = 8;
+    private const int UpdateCheckIntervalHours = 24;
+    private const int ManualUpdateCooldownSeconds = 15;
+    private const int UpdateCheckTimeoutMs = 8000;
+    private const int UpdateDownloadTimeoutMs = 15000;
+    private const int MaxChatMessageLength = 490;
+    private const int MaxReleaseJsonBytes = 512 * 1024;
+    private const int MaxSha256SumsBytes = 64 * 1024;
+    private const int MaxImportDownloadBytes = 2 * 1024 * 1024;
+    private const int MaxImportDecompressedBytes = 4 * 1024 * 1024;
+
+    // Standard Global Variables (sbot_heartrate_*)
+    private const string VarLanguage = GlobalPrefix + "hrLanguage";
+    private const string VarCheckForUpdates = GlobalPrefix + "hrCheckForUpdates";
+    private const string VarUpdateNotifyChat = GlobalPrefix + "hrUpdateNotifyChat";
+    private const string VarUpdateChannel = GlobalPrefix + "hrUpdateChannel";
+    private const string VarScriptVersion = GlobalPrefix + "script_version";
+    private const string VarLatestVersion = GlobalPrefix + "latest_version";
+    private const string VarUpdateAvailable = GlobalPrefix + "update_available";
+    private const string VarLastUpdateCheckIso = GlobalPrefix + "last_update_check_iso";
+    private const string VarLastManualUpdateIso = GlobalPrefix + "last_manual_update_iso";
+    private const string VarInstalledDevSha = GlobalPrefix + "installed_dev_sha";
+    private const string VarLastDownloadedDevSha = GlobalPrefix + "last_downloaded_dev_sha";
+    private const string VarLatestDevSha = GlobalPrefix + "latest_dev_sha";
+
+    // Default Heart Rate Output Global Variables (overridable via settings.json or Set Argument)
+    private const string VarDefaultBpm = GlobalPrefix + "bpm";
+    private const string VarDefaultConnected = GlobalPrefix + "connected";
+    private const string VarDefaultZone = GlobalPrefix + "zone";
+    private const string VarDefaultLastUpdate = GlobalPrefix + "last_update";
+
+    private static readonly object StateLock = new object();
+    private static readonly object GuiLock = new object();
+    private static Window ActiveGuiWindow;
+    private static PluginSettings CachedSettings;
+    private static DateTime CachedSettingsWriteUtc = DateTime.MinValue;
+    private static string CachedSettingsPath = "";
+
+    private static AntPlusHrmManager SharedManager;
+    private static HeartRateBridgeService SharedBridge;
+
+    private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(200);
+    private static readonly Regex StrictTagNameRegex = new Regex(@"^[vV]?\d+\.\d+(?:\.\d+){0,2}(?:-[0-9A-Za-z.-]+)?$", RegexOptions.Compiled, RegexTimeout);
+    private static readonly Regex StrictCleanVersionRegex = new Regex(@"^\d+\.\d+(?:\.\d+){0,2}$", RegexOptions.Compiled, RegexTimeout);
+    private static readonly Regex StrictCommitShaRegex = new Regex(@"^[0-9a-fA-F]{7,64}$", RegexOptions.Compiled, RegexTimeout);
+    private static readonly Regex StrictUpdateFolderNameRegex = new Regex(@"^(?:\d+\.\d+(?:\.\d+){0,2}|dev-[0-9a-fA-F]{7,12})$", RegexOptions.Compiled, RegexTimeout);
+    private static readonly Regex SlugCleanupRegex = new Regex(@"[^a-z0-9_]+", RegexOptions.Compiled, RegexTimeout);
+
+    [DllImport("dwmapi.dll", PreserveSig = true)]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool SetDllDirectory(string lpPathName);
+
+    // =========================================================================
+    // 1. SETTINGS & SENSOR PROFILE MODELS
+    // =========================================================================
+    public class SensorProfile
+    {
+        public string Name { get; set; }
+        public string Slug { get; set; }
+        public ushort DeviceNumber { get; set; }
+        public byte TransmissionType { get; set; }
+        public bool AutoConnect { get; set; }
+        public bool IsPrimary { get; set; }
+
+        public SensorProfile()
+        {
+            Name = "Haupt-Sensor";
+            Slug = "primary";
+            DeviceNumber = 0;
+            TransmissionType = 0;
+            AutoConnect = true;
+            IsPrimary = true;
+        }
+
+        public SensorProfile Clone()
+        {
+            return new SensorProfile
+            {
+                Name = Name ?? "Sensor",
+                Slug = Slug ?? "sensor",
+                DeviceNumber = DeviceNumber,
+                TransmissionType = TransmissionType,
+                AutoConnect = AutoConnect,
+                IsPrimary = IsPrimary
+            };
+        }
+    }
+
+    public class PluginSettings
+    {
+        // Standard sbot_* fields
+        public string Language { get; set; }
+        public Dictionary<string, string> CustomMessages { get; set; }
+        public string UpdateChannel { get; set; }
+        public bool CheckForUpdates { get; set; }
+        public bool UpdateNotifyChat { get; set; }
+        public bool DebugMode { get; set; }
+
+        // ANT+ Stick & Transport
+        public byte UsbDeviceNumber { get; set; }
+        public uint BaudRate { get; set; }
+        public byte DeviceType { get; set; }
+        public byte RfFrequency { get; set; }
+        public ushort ChannelPeriod { get; set; }
+        public int ReconnectDelayMs { get; set; }
+        public int SignalTimeoutMs { get; set; }
+        public bool AutoReconnect { get; set; }
+        public bool AutoStartOnLaunch { get; set; }
+        public string LibDirectory { get; set; }
+        public List<SensorProfile> SavedSensors { get; set; }
+
+        // Streamer.bot Bridge & Output Variable Names
+        public int MinUpdateIntervalMs { get; set; }
+        public string VarBpmName { get; set; }
+        public string VarConnectedName { get; set; }
+        public string VarZoneName { get; set; }
+        public string VarLastUpdateName { get; set; }
+
+        // Zones & Thresholds
+        public int ZoneNormalMin { get; set; }
+        public int ZoneElevatedMin { get; set; }
+        public int ZoneHighMin { get; set; }
+        public int AlertThresholdBpm { get; set; }
+        public int ZoneChangeCooldownSec { get; set; }
+        public int ThresholdCooldownSec { get; set; }
+
+        // Actions & WebSocket
+        public string ActionOnUpdated { get; set; }
+        public string ActionOnZoneChanged { get; set; }
+        public string ActionOnThresholdReached { get; set; }
+        public bool EnableWebSocketBroadcast { get; set; }
+        public string WebSocketEventName { get; set; }
+
+        public PluginSettings()
+        {
+            Language = "de";
+            CustomMessages = new Dictionary<string, string>(StringComparer.Ordinal);
+            UpdateChannel = DefaultUpdateChannel;
+            CheckForUpdates = true;
+            UpdateNotifyChat = true;
+            DebugMode = false;
+
+            UsbDeviceNumber = 0;
+            BaudRate = 57600;
+            DeviceType = 120;
+            RfFrequency = 57;
+            ChannelPeriod = 8070;
+            ReconnectDelayMs = 5000;
+            SignalTimeoutMs = 10000;
+            AutoReconnect = true;
+            AutoStartOnLaunch = false;
+            LibDirectory = @".\lib";
+            SavedSensors = new List<SensorProfile>
+            {
+                new SensorProfile
+                {
+                    Name = "Haupt-Sensor",
+                    Slug = "primary",
+                    DeviceNumber = 0,
+                    TransmissionType = 0,
+                    AutoConnect = true,
+                    IsPrimary = true
+                }
+            };
+
+            MinUpdateIntervalMs = 1000;
+            VarBpmName = VarDefaultBpm;
+            VarConnectedName = VarDefaultConnected;
+            VarZoneName = VarDefaultZone;
+            VarLastUpdateName = VarDefaultLastUpdate;
+
+            ZoneNormalMin = 70;
+            ZoneElevatedMin = 100;
+            ZoneHighMin = 130;
+            AlertThresholdBpm = 140;
+            ZoneChangeCooldownSec = 15;
+            ThresholdCooldownSec = 30;
+
+            ActionOnUpdated = "[Heart Rate] - OnHeartRateUpdated";
+            ActionOnZoneChanged = "[Heart Rate] - OnHeartRateZoneChanged";
+            ActionOnThresholdReached = "[Heart Rate] - OnHeartRateThresholdReached";
+            EnableWebSocketBroadcast = true;
+            WebSocketEventName = "heartrate:update";
+        }
+
+        public static PluginSettings CreateDefaults()
+        {
+            return new PluginSettings();
+        }
+
+        public PluginSettings Clone()
+        {
+            var copy = new PluginSettings
+            {
+                Language = Language,
+                UpdateChannel = UpdateChannel,
+                CheckForUpdates = CheckForUpdates,
+                UpdateNotifyChat = UpdateNotifyChat,
+                DebugMode = DebugMode,
+                UsbDeviceNumber = UsbDeviceNumber,
+                BaudRate = BaudRate,
+                DeviceType = DeviceType,
+                RfFrequency = RfFrequency,
+                ChannelPeriod = ChannelPeriod,
+                ReconnectDelayMs = ReconnectDelayMs,
+                SignalTimeoutMs = SignalTimeoutMs,
+                AutoReconnect = AutoReconnect,
+                AutoStartOnLaunch = AutoStartOnLaunch,
+                LibDirectory = LibDirectory,
+                MinUpdateIntervalMs = MinUpdateIntervalMs,
+                VarBpmName = VarBpmName,
+                VarConnectedName = VarConnectedName,
+                VarZoneName = VarZoneName,
+                VarLastUpdateName = VarLastUpdateName,
+                ZoneNormalMin = ZoneNormalMin,
+                ZoneElevatedMin = ZoneElevatedMin,
+                ZoneHighMin = ZoneHighMin,
+                AlertThresholdBpm = AlertThresholdBpm,
+                ZoneChangeCooldownSec = ZoneChangeCooldownSec,
+                ThresholdCooldownSec = ThresholdCooldownSec,
+                ActionOnUpdated = ActionOnUpdated,
+                ActionOnZoneChanged = ActionOnZoneChanged,
+                ActionOnThresholdReached = ActionOnThresholdReached,
+                EnableWebSocketBroadcast = EnableWebSocketBroadcast,
+                WebSocketEventName = WebSocketEventName,
+                CustomMessages = new Dictionary<string, string>(StringComparer.Ordinal),
+                SavedSensors = new List<SensorProfile>()
+            };
+
+            if (CustomMessages != null)
+            {
+                foreach (var kv in CustomMessages)
+                {
+                    if (!string.IsNullOrEmpty(kv.Key))
+                        copy.CustomMessages[kv.Key] = kv.Value ?? "";
+                }
+            }
+
+            if (SavedSensors != null)
+            {
+                for (int i = 0; i < SavedSensors.Count; i++)
+                {
+                    if (SavedSensors[i] != null)
+                        copy.SavedSensors.Add(SavedSensors[i].Clone());
+                }
+            }
+            return copy;
+        }
+    }
+
+    // =========================================================================
+    // 2. ANT+ DATA & TRANSPORT ABSTRACTION (MODULAR READER)
+    // =========================================================================
+    public class HeartRateSample
+    {
+        public ushort DeviceNumber { get; set; }
+        public string SensorName { get; set; }
+        public string SensorSlug { get; set; }
+        public bool IsPrimary { get; set; }
+        public int Bpm { get; set; }
+        public bool Connected { get; set; }
+        public DateTime TimestampUtc { get; set; }
+    }
+
+    public class SensorRuntimeState
+    {
+        public ushort DeviceNumber { get; set; }
+        public string Name { get; set; }
+        public string Slug { get; set; }
+        public bool IsPrimary { get; set; }
+        public int ChannelNumber { get; set; }
+        public int LastBpm { get; set; }
+        public bool Connected { get; set; }
+        public bool ManuallyDisconnected { get; set; }
+        public string LastZone { get; set; }
+        public DateTime LastPacketUtc { get; set; }
+        public DateTime LastPublishedUtc { get; set; }
+        public DateTime LastZoneTriggerUtc { get; set; }
+        public DateTime LastThresholdTriggerUtc { get; set; }
+    }
+
+    public class AntBroadcastEventArgs : EventArgs
+    {
+        public int ChannelNumber { get; set; }
+        public ushort DeviceNumber { get; set; }
+        public byte TransmissionType { get; set; }
+        public byte[] Payload { get; set; }
+    }
+
+    public interface IAntPlusTransport : IDisposable
+    {
+        bool IsInitialized { get; }
+        string StatusText { get; }
+        event EventHandler<AntBroadcastEventArgs> BroadcastReceived;
+        event EventHandler<string> TransportError;
+        bool Initialize(byte usbDeviceNumber, uint baudRate, byte[] networkKey, string libDir);
+        bool OpenHrmChannel(int channelNumber, ushort deviceNumber, byte deviceType, byte transmissionType, byte rfFreq, ushort period);
+        void CloseChannel(int channelNumber);
+    }
+
+    // Parses standard ANT+ HRM broadcast packet (8 bytes): Byte 7 = Computed Heart Rate (BPM)
+    public static bool TryParseAntHrmBroadcast(byte[] payload, out int bpm)
+    {
+        bpm = 0;
+        if (payload == null || payload.Length < 8)
+            return false;
+        int rawBpm = payload[7];
+        if (rawBpm <= 0 || rawBpm > 250)
+            return false;
+        bpm = rawBpm;
+        return true;
+    }
+
+    public static bool TryParseAntNetworkKeyHex(string hex, out byte[] keyBytes)
+    {
+        keyBytes = null;
+        if (string.IsNullOrWhiteSpace(hex))
+            return false;
+        string cleaned = hex.Trim().Replace("-", "").Replace(":", "").Replace(" ", "").Replace("0x", "").Replace("0X", "");
+        if (cleaned.Length != 16)
+            return false;
+        byte[] result = new byte[8];
+        for (int i = 0; i < 8; i++)
+        {
+            if (!byte.TryParse(cleaned.Substring(i * 2, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out result[i]))
+                return false;
+        }
+        keyBytes = result;
+        return true;
+    }
+
+    // Dynamic reflection transport for official Dynastream ANT_Managed_Library.dll
+    // Allows import.sb to compile cleanly in Streamer.bot even before SDK DLLs are placed in plugins\sbot_heartrate\lib\.
+    public class AntManagedReflectionTransport : IAntPlusTransport
+    {
+        private readonly Action<string> _logInfo;
+        private readonly Action<string> _logWarn;
+        private object _antDevice;
+        private Assembly _antAssembly;
+        private readonly Dictionary<int, object> _channels = new Dictionary<int, object>();
+        private readonly Dictionary<int, ushort> _channelDeviceHint = new Dictionary<int, ushort>();
+        private readonly object _lock = new object();
+
+        public bool IsInitialized { get; private set; }
+        public string StatusText { get; private set; }
+        public event EventHandler<AntBroadcastEventArgs> BroadcastReceived;
+        public event EventHandler<string> TransportError;
+
+        public AntManagedReflectionTransport(Action<string> logInfo, Action<string> logWarn)
+        {
+            _logInfo = logInfo ?? delegate { };
+            _logWarn = logWarn ?? delegate { };
+            StatusText = "Nicht initialisiert";
+        }
+
+        public static bool CheckSdkDllsPresent(string libDir, out string details)
+        {
+            string[] required = new string[] { "ANT_Managed_Library.dll", "ANT_WrappedLib.dll" };
+            var missing = new List<string>();
+            for (int i = 0; i < required.Length; i++)
+            {
+                string inLib = !string.IsNullOrEmpty(libDir) ? Path.Combine(libDir, required[i]) : "";
+                string inBase = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, required[i]);
+                if ((!string.IsNullOrEmpty(inLib) && File.Exists(inLib)) || File.Exists(inBase))
+                    continue;
+                missing.Add(required[i]);
+            }
+            if (missing.Count == 0)
+            {
+                details = "OK (ANT_Managed_Library.dll & ANT_WrappedLib.dll gefunden)";
+                return true;
+            }
+            details = "Fehlt: " + string.Join(", ", missing.ToArray());
+            return false;
+        }
+
+        public bool Initialize(byte usbDeviceNumber, uint baudRate, byte[] networkKey, string libDir)
+        {
+            lock (_lock)
+            {
+                try
+                {
+                    DisposeInternal();
+                    if (networkKey == null || networkKey.Length != 8)
+                    {
+                        StatusText = "ANT+ Network Key fehlt (siehe GUI → Sensoren & ANT+)";
+                        OnError(StatusText);
+                        return false;
+                    }
+
+                    string managedPath = ResolveManagedDllPath(libDir);
+                    if (string.IsNullOrEmpty(managedPath))
+                    {
+                        StatusText = "ANT_Managed_Library.dll nicht gefunden (bitte in plugins\\sbot_heartrate\\lib\\ ablegen)";
+                        OnError(StatusText);
+                        return false;
+                    }
+
+                    string dllDir = Path.GetDirectoryName(managedPath);
+                    if (!string.IsNullOrEmpty(dllDir))
+                    {
+                        try { SetDllDirectory(dllDir); } catch { }
+                    }
+
+                    _antAssembly = Assembly.LoadFrom(managedPath);
+                    Type devType = _antAssembly.GetType("ANT_Managed_Library.ANT_Device");
+                    if (devType == null)
+                    {
+                        StatusText = "ANT_Managed_Library.ANT_Device Typ nicht gefunden";
+                        OnError(StatusText);
+                        return false;
+                    }
+
+                    _antDevice = Activator.CreateInstance(devType, new object[] { usbDeviceNumber, baudRate });
+                    InvokeMethod(_antDevice, "ResetSystem", new object[] { (uint)500 });
+                    InvokeMethod(_antDevice, "setNetworkKey", new object[] { (byte)0, networkKey, (uint)500 });
+                    // Enable extended messages so wildcard scan can read Channel ID (DeviceNumber)
+                    TryInvokeMethod(_antDevice, "enableRxExtendedMessages", new object[] { true, (uint)500 });
+
+                    IsInitialized = true;
+                    StatusText = "Aktiv (USB #" + usbDeviceNumber + ")";
+                    _logInfo("ANT+ USB-Stick #" + usbDeviceNumber + " initialisiert.");
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    string msg = ex.InnerException != null ? ex.InnerException.Message : ex.Message;
+                    StatusText = "USB-Fehler: " + msg;
+                    OnError(StatusText);
+                    DisposeInternal();
+                    return false;
+                }
+            }
+        }
+
+        public bool OpenHrmChannel(int channelNumber, ushort deviceNumber, byte deviceType, byte transmissionType, byte rfFreq, ushort period)
+        {
+            lock (_lock)
+            {
+                if (!IsInitialized || _antDevice == null || _antAssembly == null)
+                    return false;
+                try
+                {
+                    CloseChannelInternal(channelNumber);
+                    object ch = InvokeMethod(_antDevice, "getChannel", new object[] { channelNumber });
+                    if (ch == null)
+                        return false;
+
+                    Type channelTypeEnum = _antAssembly.GetType("ANT_Managed_Library.ANT_ReferenceLibrary+ChannelType");
+                    object slaveType = Enum.Parse(channelTypeEnum, "BASE_Slave_Receive_0x00");
+
+                    InvokeMethod(ch, "assignChannel", new object[] { slaveType, (byte)0, (uint)500 });
+                    InvokeMethod(ch, "setChannelID", new object[] { deviceNumber, false, deviceType, transmissionType, (uint)500 });
+                    InvokeMethod(ch, "setChannelPeriod", new object[] { period, (uint)500 });
+                    InvokeMethod(ch, "setChannelFreq", new object[] { rfFreq, (uint)500 });
+                    InvokeMethod(ch, "setChannelSearchTimeout", new object[] { (byte)255, (uint)500 });
+
+                    // Subscribe to channelResponse event dynamically
+                    EventInfo ev = ch.GetType().GetEvent("channelResponse");
+                    if (ev != null)
+                    {
+                        MethodInfo handlerMethod = typeof(AntManagedReflectionTransport).GetMethod("OnRawChannelResponse", BindingFlags.Instance | BindingFlags.NonPublic);
+                        Delegate del = Delegate.CreateDelegate(ev.EventHandlerType, this, handlerMethod);
+                        ev.AddEventHandler(ch, del);
+                    }
+
+                    InvokeMethod(ch, "openChannel", new object[] { (uint)500 });
+                    _channels[channelNumber] = ch;
+                    _channelDeviceHint[channelNumber] = deviceNumber;
+                    _logInfo("ANT+ Kanal #" + channelNumber + " geöffnet (DeviceNumber=" + deviceNumber + ", Type=" + deviceType + ").");
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    string msg = ex.InnerException != null ? ex.InnerException.Message : ex.Message;
+                    _logWarn("Kanal #" + channelNumber + " Fehler: " + msg);
+                    return false;
+                }
+            }
+        }
+
+        private void OnRawChannelResponse(object response)
+        {
+            if (response == null) return;
+            try
+            {
+                Type respType = response.GetType();
+                FieldInfo idField = respType.GetField("responseID");
+                byte responseId = idField != null ? Convert.ToByte(idField.GetValue(response), CultureInfo.InvariantCulture) : (byte)0;
+                // 0x4E = BROADCAST_DATA, 0x4F = ACKNOWLEDGED_DATA
+                if (responseId != 0x4E && responseId != 0x4F)
+                    return;
+
+                FieldInfo chField = respType.GetField("antChannel");
+                int chNum = chField != null ? Convert.ToInt32(chField.GetValue(response), CultureInfo.InvariantCulture) : 0;
+
+                MethodInfo getPayload = respType.GetMethod("getDataPayload");
+                byte[] payload = getPayload != null ? (byte[])getPayload.Invoke(response, null) : null;
+                if (payload == null || payload.Length < 8)
+                    return;
+
+                ushort devNum = 0;
+                byte transType = 0;
+                MethodInfo isExt = respType.GetMethod("isExtended");
+                if (isExt != null && Convert.ToBoolean(isExt.Invoke(response, null), CultureInfo.InvariantCulture))
+                {
+                    MethodInfo getDevId = respType.GetMethod("getDeviceIDfromExt");
+                    object devIdObj = getDevId != null ? getDevId.Invoke(response, null) : null;
+                    if (devIdObj != null)
+                    {
+                        FieldInfo dnField = devIdObj.GetType().GetField("deviceNumber");
+                        FieldInfo ttField = devIdObj.GetType().GetField("transmissionTypeID");
+                        if (dnField != null) devNum = Convert.ToUInt16(dnField.GetValue(devIdObj), CultureInfo.InvariantCulture);
+                        if (ttField != null) transType = Convert.ToByte(ttField.GetValue(devIdObj), CultureInfo.InvariantCulture);
+                    }
+                }
+                if (devNum == 0)
+                {
+                    lock (_lock)
+                    {
+                        if (_channelDeviceHint.TryGetValue(chNum, out ushort hint))
+                            devNum = hint;
+                    }
+                }
+
+                EventHandler<AntBroadcastEventArgs> handler = BroadcastReceived;
+                if (handler != null)
+                {
+                    handler(this, new AntBroadcastEventArgs
+                    {
+                        ChannelNumber = chNum,
+                        DeviceNumber = devNum,
+                        TransmissionType = transType,
+                        Payload = payload
+                    });
+                }
+            }
+            catch { }
+        }
+
+        public void CloseChannel(int channelNumber)
+        {
+            lock (_lock)
+            {
+                CloseChannelInternal(channelNumber);
+            }
+        }
+
+        private void CloseChannelInternal(int channelNumber)
+        {
+            if (_channels.TryGetValue(channelNumber, out object ch))
+            {
+                TryInvokeMethod(ch, "closeChannel", new object[] { (uint)500 });
+                TryInvokeMethod(ch, "unassignChannel", new object[] { (uint)500 });
+                _channels.Remove(channelNumber);
+                _channelDeviceHint.Remove(channelNumber);
+            }
+        }
+
+        private string ResolveManagedDllPath(string libDir)
+        {
+            if (!string.IsNullOrEmpty(libDir))
+            {
+                string candidate = Path.Combine(libDir, "ANT_Managed_Library.dll");
+                if (File.Exists(candidate)) return candidate;
+            }
+            string baseCandidate = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ANT_Managed_Library.dll");
+            if (File.Exists(baseCandidate)) return baseCandidate;
+            return null;
+        }
+
+        private static object InvokeMethod(object target, string name, object[] args)
+        {
+            Type t = target.GetType();
+            MethodInfo[] methods = t.GetMethods(BindingFlags.Public | BindingFlags.Instance);
+            for (int i = 0; i < methods.Length; i++)
+            {
+                if (methods[i].Name != name) continue;
+                ParameterInfo[] ps = methods[i].GetParameters();
+                if (ps.Length == args.Length)
+                    return methods[i].Invoke(target, args);
+            }
+            throw new MissingMethodException(t.FullName, name);
+        }
+
+        private static void TryInvokeMethod(object target, string name, object[] args)
+        {
+            try { InvokeMethod(target, name, args); } catch { }
+        }
+
+        private void OnError(string message)
+        {
+            EventHandler<string> h = TransportError;
+            if (h != null) h(this, message);
+        }
+
+        private void DisposeInternal()
+        {
+            try
+            {
+                var keys = new List<int>(_channels.Keys);
+                for (int i = 0; i < keys.Count; i++)
+                    CloseChannelInternal(keys[i]);
+            }
+            catch { }
+            try
+            {
+                IDisposable d = _antDevice as IDisposable;
+                if (d != null) d.Dispose();
+            }
+            catch { }
+            _antDevice = null;
+            IsInitialized = false;
+        }
+
+        public void Dispose()
+        {
+            lock (_lock)
+            {
+                DisposeInternal();
+                StatusText = "Gestoppt";
+            }
+        }
+    }
+
+    // Simulated ANT+ transport for GUI Live-Simulator & automated unit tests
+    public class SimulatedAntTransport : IAntPlusTransport
+    {
+        public bool IsInitialized { get; private set; }
+        public string StatusText { get; private set; }
+        public event EventHandler<AntBroadcastEventArgs> BroadcastReceived;
+        public event EventHandler<string> TransportError;
+        private readonly Dictionary<int, ushort> _openChannels = new Dictionary<int, ushort>();
+
+        public SimulatedAntTransport() { StatusText = "Simulator bereit"; }
+
+        public bool Initialize(byte usbDeviceNumber, uint baudRate, byte[] networkKey, string libDir)
+        {
+            IsInitialized = true;
+            StatusText = "Simulator aktiv";
+            return true;
+        }
+
+        public bool OpenHrmChannel(int channelNumber, ushort deviceNumber, byte deviceType, byte transmissionType, byte rfFreq, ushort period)
+        {
+            _openChannels[channelNumber] = deviceNumber;
+            return true;
+        }
+
+        public void CloseChannel(int channelNumber)
+        {
+            _openChannels.Remove(channelNumber);
+        }
+
+        public void InjectBroadcast(int channelNumber, ushort deviceNumber, byte bpm)
+        {
+            byte[] payload = new byte[] { 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x01, bpm };
+            EventHandler<AntBroadcastEventArgs> h = BroadcastReceived;
+            if (h != null)
+            {
+                h(this, new AntBroadcastEventArgs
+                {
+                    ChannelNumber = channelNumber,
+                    DeviceNumber = deviceNumber,
+                    TransmissionType = 1,
+                    Payload = payload
+                });
+            }
+        }
+
+        public void Dispose()
+        {
+            _openChannels.Clear();
+            IsInitialized = false;
+            StatusText = "Simulator gestoppt";
+        }
+    }
+
+    // Multi-channel ANT+ HRM Manager (event-driven, watchdog timeout, reconnect, scan)
+    public class AntPlusHrmManager : IDisposable
+    {
+        private readonly IAntPlusTransport _transport;
+        private readonly Action<HeartRateSample> _onSample;
+        private readonly Action<ushort, int> _onScanDiscovered;
+        private readonly Action<string> _logInfo;
+        private readonly Action<string> _logWarn;
+        private readonly object _lock = new object();
+
+        private PluginSettings _settings;
+        private byte[] _networkKey;
+        private string _libDir;
+        private Timer _watchdogTimer;
+        private Timer _reconnectTimer;
+        private bool _isRunning;
+        private bool _isScanning;
+        private int _scanChannel = -1;
+        private bool _disposed;
+
+        private readonly Dictionary<ushort, SensorRuntimeState> _sensors = new Dictionary<ushort, SensorRuntimeState>();
+        private readonly Dictionary<int, ushort> _channelToDevice = new Dictionary<int, ushort>();
+
+        public bool IsRunning { get { lock (_lock) { return _isRunning; } } }
+        public bool IsScanning { get { lock (_lock) { return _isScanning; } } }
+        public string TransportStatus { get { return _transport != null ? _transport.StatusText : "Kein Transport"; } }
+
+        public AntPlusHrmManager(
+            IAntPlusTransport transport,
+            Action<HeartRateSample> onSample,
+            Action<ushort, int> onScanDiscovered,
+            Action<string> logInfo,
+            Action<string> logWarn)
+        {
+            _transport = transport;
+            _onSample = onSample ?? delegate { };
+            _onScanDiscovered = onScanDiscovered ?? delegate { };
+            _logInfo = logInfo ?? delegate { };
+            _logWarn = logWarn ?? delegate { };
+            if (_transport != null)
+            {
+                _transport.BroadcastReceived += HandleBroadcast;
+                _transport.TransportError += HandleTransportError;
+            }
+        }
+
+        public bool Start(PluginSettings settings, byte[] networkKey, string libDir)
+        {
+            lock (_lock)
+            {
+                if (_disposed) return false;
+                _settings = settings.Clone();
+                _networkKey = networkKey;
+                _libDir = libDir;
+
+                bool ok = _transport.Initialize(_settings.UsbDeviceNumber, _settings.BaudRate, _networkKey, _libDir);
+                if (!ok)
+                {
+                    if (_settings.AutoReconnect)
+                        ScheduleReconnectLocked();
+                    return false;
+                }
+
+                _isRunning = true;
+                SyncSavedSensorsLocked();
+
+                if (_watchdogTimer == null)
+                    _watchdogTimer = new Timer(WatchdogTick, null, 2000, 2000);
+                return true;
+            }
+        }
+
+        public void Stop()
+        {
+            lock (_lock)
+            {
+                _isRunning = false;
+                _isScanning = false;
+                _scanChannel = -1;
+                if (_watchdogTimer != null) { _watchdogTimer.Dispose(); _watchdogTimer = null; }
+                if (_reconnectTimer != null) { _reconnectTimer.Dispose(); _reconnectTimer = null; }
+                _channelToDevice.Clear();
+                foreach (var st in _sensors.Values)
+                {
+                    if (st.Connected)
+                    {
+                        st.Connected = false;
+                        EmitSample(st, st.LastBpm, false, DateTime.UtcNow);
+                    }
+                    st.ChannelNumber = -1;
+                }
+                if (_transport != null) _transport.Dispose();
+            }
+        }
+
+        public bool ConnectSensor(ushort deviceNumber)
+        {
+            lock (_lock)
+            {
+                if (!_isRunning || _transport == null || !_transport.IsInitialized)
+                    return false;
+                if (_sensors.TryGetValue(deviceNumber, out SensorRuntimeState st))
+                {
+                    st.ManuallyDisconnected = false;
+                    if (st.ChannelNumber >= 0) return true;
+                    int ch = FindFreeChannelLocked();
+                    if (ch < 0) return false;
+                    byte trans = FindTransmissionTypeLocked(deviceNumber);
+                    if (_transport.OpenHrmChannel(ch, deviceNumber, _settings.DeviceType, trans, _settings.RfFrequency, _settings.ChannelPeriod))
+                    {
+                        st.ChannelNumber = ch;
+                        _channelToDevice[ch] = deviceNumber;
+                        return true;
+                    }
+                }
+                return false;
+            }
+        }
+
+        public void DisconnectSensor(ushort deviceNumber)
+        {
+            lock (_lock)
+            {
+                if (_sensors.TryGetValue(deviceNumber, out SensorRuntimeState st))
+                {
+                    st.ManuallyDisconnected = true;
+                    if (st.ChannelNumber >= 0)
+                    {
+                        int ch = st.ChannelNumber;
+                        if (_transport != null) _transport.CloseChannel(ch);
+                        _channelToDevice.Remove(ch);
+                        st.ChannelNumber = -1;
+                    }
+                    if (st.Connected)
+                    {
+                        st.Connected = false;
+                        EmitSample(st, st.LastBpm, false, DateTime.UtcNow);
+                    }
+                }
+            }
+        }
+
+        public bool StartScan()
+        {
+            lock (_lock)
+            {
+                if (!_isRunning || _transport == null || !_transport.IsInitialized)
+                    return false;
+                if (_isScanning) return true;
+                int ch = FindFreeChannelLocked();
+                if (ch < 0) return false;
+                if (_transport.OpenHrmChannel(ch, 0, _settings.DeviceType, 0, _settings.RfFrequency, _settings.ChannelPeriod))
+                {
+                    _scanChannel = ch;
+                    _isScanning = true;
+                    _logInfo("ANT+ Wildcard-Scan auf Kanal #" + ch + " gestartet.");
+                    return true;
+                }
+                return false;
+            }
+        }
+
+        public void StopScan()
+        {
+            lock (_lock)
+            {
+                if (!_isScanning) return;
+                if (_scanChannel >= 0 && _transport != null)
+                    _transport.CloseChannel(_scanChannel);
+                _scanChannel = -1;
+                _isScanning = false;
+            }
+        }
+
+        public List<SensorRuntimeState> GetSensorSnapshots()
+        {
+            lock (_lock)
+            {
+                var list = new List<SensorRuntimeState>();
+                foreach (var st in _sensors.Values)
+                {
+                    list.Add(new SensorRuntimeState
+                    {
+                        DeviceNumber = st.DeviceNumber,
+                        Name = st.Name,
+                        Slug = st.Slug,
+                        IsPrimary = st.IsPrimary,
+                        ChannelNumber = st.ChannelNumber,
+                        LastBpm = st.LastBpm,
+                        Connected = st.Connected,
+                        ManuallyDisconnected = st.ManuallyDisconnected,
+                        LastZone = st.LastZone,
+                        LastPacketUtc = st.LastPacketUtc
+                    });
+                }
+                return list;
+            }
+        }
+
+        private void SyncSavedSensorsLocked()
+        {
+            _sensors.Clear();
+            _channelToDevice.Clear();
+            if (_settings == null || _settings.SavedSensors == null) return;
+            for (int i = 0; i < _settings.SavedSensors.Count && i < MaxAntChannels; i++)
+            {
+                SensorProfile p = _settings.SavedSensors[i];
+                if (p == null) continue;
+                var st = new SensorRuntimeState
+                {
+                    DeviceNumber = p.DeviceNumber,
+                    Name = p.Name,
+                    Slug = p.Slug,
+                    IsPrimary = p.IsPrimary,
+                    ChannelNumber = -1,
+                    ManuallyDisconnected = !p.AutoConnect
+                };
+                _sensors[p.DeviceNumber] = st;
+                if (p.AutoConnect)
+                {
+                    int ch = FindFreeChannelLocked();
+                    if (ch >= 0 && _transport.OpenHrmChannel(ch, p.DeviceNumber, _settings.DeviceType, p.TransmissionType, _settings.RfFrequency, _settings.ChannelPeriod))
+                    {
+                        st.ChannelNumber = ch;
+                        _channelToDevice[ch] = p.DeviceNumber;
+                    }
+                }
+            }
+        }
+
+        private int FindFreeChannelLocked()
+        {
+            for (int ch = 0; ch < MaxAntChannels; ch++)
+            {
+                if (ch == _scanChannel) continue;
+                if (!_channelToDevice.ContainsKey(ch))
+                    return ch;
+            }
+            return -1;
+        }
+
+        private byte FindTransmissionTypeLocked(ushort deviceNumber)
+        {
+            if (_settings != null && _settings.SavedSensors != null)
+            {
+                for (int i = 0; i < _settings.SavedSensors.Count; i++)
+                {
+                    if (_settings.SavedSensors[i].DeviceNumber == deviceNumber)
+                        return _settings.SavedSensors[i].TransmissionType;
+                }
+            }
+            return 0;
+        }
+
+        private void HandleBroadcast(object sender, AntBroadcastEventArgs e)
+        {
+            if (e == null || !TryParseAntHrmBroadcast(e.Payload, out int bpm))
+                return;
+
+            DateTime now = DateTime.UtcNow;
+            SensorRuntimeState target = null;
+            bool isScanHit = false;
+            ushort discoveredId = e.DeviceNumber;
+
+            lock (_lock)
+            {
+                if (_isScanning && e.ChannelNumber == _scanChannel)
+                {
+                    isScanHit = true;
+                }
+                else if (_channelToDevice.TryGetValue(e.ChannelNumber, out ushort mappedDev) &&
+                         _sensors.TryGetValue(mappedDev, out SensorRuntimeState st))
+                {
+                    st.LastBpm = bpm;
+                    st.Connected = true;
+                    st.LastPacketUtc = now;
+                    target = st;
+                }
+            }
+
+            if (isScanHit)
+            {
+                _onScanDiscovered(discoveredId, bpm);
+                return;
+            }
+
+            if (target != null)
+                EmitSample(target, bpm, true, now);
+        }
+
+        private void WatchdogTick(object state)
+        {
+            List<SensorRuntimeState> timedOut = null;
+            DateTime now = DateTime.UtcNow;
+            lock (_lock)
+            {
+                if (!_isRunning || _settings == null) return;
+                int timeoutMs = Math.Max(3000, _settings.SignalTimeoutMs);
+                foreach (var st in _sensors.Values)
+                {
+                    if (st.Connected && (now - st.LastPacketUtc).TotalMilliseconds > timeoutMs)
+                    {
+                        st.Connected = false;
+                        if (timedOut == null) timedOut = new List<SensorRuntimeState>();
+                        timedOut.Add(st);
+                    }
+                }
+            }
+            if (timedOut != null)
+            {
+                for (int i = 0; i < timedOut.Count; i++)
+                    EmitSample(timedOut[i], timedOut[i].LastBpm, false, now);
+            }
+        }
+
+        private void HandleTransportError(object sender, string msg)
+        {
+            _logWarn("ANT+ Transport: " + msg);
+            lock (_lock)
+            {
+                if (_settings != null && _settings.AutoReconnect && !_disposed)
+                    ScheduleReconnectLocked();
+            }
+        }
+
+        private void ScheduleReconnectLocked()
+        {
+            if (_reconnectTimer != null) return;
+            int delay = _settings != null ? Math.Max(2000, _settings.ReconnectDelayMs) : 5000;
+            _reconnectTimer = new Timer(delegate
+            {
+                lock (_lock)
+                {
+                    if (_reconnectTimer != null) { _reconnectTimer.Dispose(); _reconnectTimer = null; }
+                    if (_disposed || _settings == null) return;
+                }
+                Start(_settings, _networkKey, _libDir);
+            }, null, delay, Timeout.Infinite);
+        }
+
+        private void EmitSample(SensorRuntimeState st, int bpm, bool connected, DateTime utcNow)
+        {
+            _onSample(new HeartRateSample
+            {
+                DeviceNumber = st.DeviceNumber,
+                SensorName = st.Name,
+                SensorSlug = st.Slug,
+                IsPrimary = st.IsPrimary,
+                Bpm = bpm,
+                Connected = connected,
+                TimestampUtc = utcNow
+            });
+        }
+
+        public void Dispose()
+        {
+            lock (_lock)
+            {
+                if (_disposed) return;
+                _disposed = true;
+            }
+            Stop();
+        }
+    }
+
+    // =========================================================================
+    // 3. STREAMER.BOT BRIDGE & STATE MANAGER
+    // =========================================================================
+    public class HeartRateBridgeService
+    {
+        private readonly CPHInline _host;
+        private readonly object _lock = new object();
+        private readonly Dictionary<string, SensorRuntimeState> _lastStates = new Dictionary<string, SensorRuntimeState>(StringComparer.OrdinalIgnoreCase);
+
+        public HeartRateBridgeService(CPHInline host)
+        {
+            _host = host;
+        }
+
+        public static string ClassifyZone(int bpm, PluginSettings settings)
+        {
+            if (settings == null) settings = PluginSettings.CreateDefaults();
+            if (bpm >= settings.ZoneHighMin) return "high";
+            if (bpm >= settings.ZoneElevatedMin) return "elevated";
+            if (bpm >= settings.ZoneNormalMin) return "normal";
+            return "resting";
+        }
+
+        public bool ProcessSample(HeartRateSample sample, PluginSettings settings)
+        {
+            if (sample == null || settings == null) return false;
+
+            string key = string.IsNullOrEmpty(sample.SensorSlug) ? ("id_" + sample.DeviceNumber) : sample.SensorSlug;
+            string zone = ClassifyZone(sample.Bpm, settings);
+            DateTime now = sample.TimestampUtc == default(DateTime) ? DateTime.UtcNow : sample.TimestampUtc;
+            string isoTs = now.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
+
+            int delta = 0;
+            bool shouldPublish = false;
+            bool triggerZoneChanged = false;
+            bool triggerThreshold = false;
+            string previousZone = "";
+
+            lock (_lock)
+            {
+                if (!_lastStates.TryGetValue(key, out SensorRuntimeState prev))
+                {
+                    prev = new SensorRuntimeState
+                    {
+                        DeviceNumber = sample.DeviceNumber,
+                        Name = sample.SensorName,
+                        Slug = key,
+                        IsPrimary = sample.IsPrimary,
+                        LastBpm = 0,
+                        Connected = false,
+                        LastZone = "",
+                        LastPublishedUtc = DateTime.MinValue,
+                        LastZoneTriggerUtc = DateTime.MinValue,
+                        LastThresholdTriggerUtc = DateTime.MinValue
+                    };
+                    _lastStates[key] = prev;
+                }
+
+                bool valueChanged = (prev.LastBpm != sample.Bpm) || (prev.Connected != sample.Connected);
+                double msSinceLast = (now - prev.LastPublishedUtc).TotalMilliseconds;
+                int minInterval = Math.Max(100, settings.MinUpdateIntervalMs);
+
+                if (valueChanged || msSinceLast >= minInterval)
+                {
+                    // Throttle rapid updates when only BPM jitters faster than MinUpdateIntervalMs
+                    if (prev.Connected == sample.Connected && msSinceLast < minInterval && prev.LastPublishedUtc != DateTime.MinValue)
+                    {
+                        return false;
+                    }
+
+                    delta = prev.LastBpm > 0 ? (sample.Bpm - prev.LastBpm) : 0;
+                    previousZone = prev.LastZone;
+
+                    if (sample.Connected && !string.IsNullOrEmpty(prev.LastZone) && !string.Equals(prev.LastZone, zone, StringComparison.OrdinalIgnoreCase))
+                    {
+                        if ((now - prev.LastZoneTriggerUtc).TotalSeconds >= Math.Max(0, settings.ZoneChangeCooldownSec))
+                        {
+                            triggerZoneChanged = true;
+                            prev.LastZoneTriggerUtc = now;
+                        }
+                    }
+
+                    if (sample.Connected && sample.Bpm >= settings.AlertThresholdBpm)
+                    {
+                        if ((now - prev.LastThresholdTriggerUtc).TotalSeconds >= Math.Max(0, settings.ThresholdCooldownSec))
+                        {
+                            triggerThreshold = true;
+                            prev.LastThresholdTriggerUtc = now;
+                        }
+                    }
+
+                    prev.LastBpm = sample.Bpm;
+                    prev.Connected = sample.Connected;
+                    prev.LastZone = zone;
+                    prev.LastPublishedUtc = now;
+                    shouldPublish = true;
+                }
+            }
+
+            if (!shouldPublish) return false;
+
+            // 1. Write persistent Global Variables
+            if (sample.IsPrimary)
+            {
+                _host.SetGlobalTyped(settings.VarBpmName, sample.Bpm);
+                _host.SetGlobalTyped(settings.VarConnectedName, sample.Connected);
+                _host.SetGlobalTyped(settings.VarZoneName, zone);
+                _host.SetGlobalTyped(settings.VarLastUpdateName, isoTs);
+            }
+            string sensorPrefix = GlobalPrefix + "sensor_" + SanitizeSlug(key) + "_";
+            _host.SetGlobalTyped(sensorPrefix + "bpm", sample.Bpm);
+            _host.SetGlobalTyped(sensorPrefix + "connected", sample.Connected);
+            _host.SetGlobalTyped(sensorPrefix + "zone", zone);
+            _host.SetGlobalTyped(sensorPrefix + "last_update", isoTs);
+
+            // 2. Broadcast WebSocket JSON Event
+            if (settings.EnableWebSocketBroadcast)
+            {
+                var wsPayload = new
+                {
+                    @event = string.IsNullOrWhiteSpace(settings.WebSocketEventName) ? "heartrate:update" : settings.WebSocketEventName.Trim(),
+                    data = new
+                    {
+                        bpm = sample.Bpm,
+                        zone = zone,
+                        connected = sample.Connected,
+                        timestamp = isoTs,
+                        sensorId = sample.DeviceNumber,
+                        sensorName = sample.SensorName ?? "Sensor",
+                        sensorSlug = key,
+                        isPrimary = sample.IsPrimary
+                    }
+                };
+                string json = JsonConvert.SerializeObject(wsPayload);
+                _host.BroadcastWebSocketJsonSafe(json);
+            }
+
+            // 3. Trigger follow-up Action (OnHeartRateUpdated)
+            if (!string.IsNullOrWhiteSpace(settings.ActionOnUpdated))
+            {
+                _host.TriggerFollowUpAction(settings.ActionOnUpdated, new Dictionary<string, object>
+                {
+                    { "bpm", sample.Bpm },
+                    { "zone", zone },
+                    { "connected", sample.Connected },
+                    { "delta", delta },
+                    { "timestamp", isoTs },
+                    { "sensorId", (int)sample.DeviceNumber },
+                    { "sensorName", sample.SensorName ?? "Sensor" },
+                    { "sensorSlug", key },
+                    { "isPrimary", sample.IsPrimary }
+                });
+            }
+
+            // 4. Cooldown-protected Zone Changed Action
+            if (triggerZoneChanged && !string.IsNullOrWhiteSpace(settings.ActionOnZoneChanged))
+            {
+                _host.TriggerFollowUpAction(settings.ActionOnZoneChanged, new Dictionary<string, object>
+                {
+                    { "bpm", sample.Bpm },
+                    { "zone", zone },
+                    { "previousZone", previousZone },
+                    { "connected", sample.Connected },
+                    { "timestamp", isoTs },
+                    { "sensorId", (int)sample.DeviceNumber },
+                    { "sensorName", sample.SensorName ?? "Sensor" },
+                    { "sensorSlug", key },
+                    { "isPrimary", sample.IsPrimary }
+                });
+            }
+
+            // 5. Cooldown-protected Threshold Reached Action
+            if (triggerThreshold && !string.IsNullOrWhiteSpace(settings.ActionOnThresholdReached))
+            {
+                _host.TriggerFollowUpAction(settings.ActionOnThresholdReached, new Dictionary<string, object>
+                {
+                    { "bpm", sample.Bpm },
+                    { "threshold", settings.AlertThresholdBpm },
+                    { "zone", zone },
+                    { "connected", sample.Connected },
+                    { "timestamp", isoTs },
+                    { "sensorId", (int)sample.DeviceNumber },
+                    { "sensorName", sample.SensorName ?? "Sensor" },
+                    { "sensorSlug", key },
+                    { "isPrimary", sample.IsPrimary }
+                });
+            }
+
+            return true;
+        }
+    }
+
+    // =========================================================================
+    // 4. STREAMER.BOT ENTRY POINTS & LIFECYCLE
+    // =========================================================================
+    public bool Execute()
+    {
+        return StartMonitor();
+    }
+
+    public bool StartMonitor()
+    {
+        try
+        {
+            EnsurePluginDirectoryAndReadmeLink();
+            PluginSettings effective = BuildEffectiveSettingsWithArgOverrides();
+            EnsureBridge();
+
+            string keyHex = GetArgString("hrAntNetworkKey");
+            if (string.IsNullOrEmpty(keyHex))
+                keyHex = ReadSecretFile(AntNetworkKeyFileName);
+
+            byte[] keyBytes;
+            if (!TryParseAntNetworkKeyHex(keyHex, out keyBytes))
+            {
+                CPH.LogWarn(LogTag + " Kein gültiger ANT+ Network Key konfiguriert. Bitte in der Settings-GUI hinterlegen (Lizenzkonform).");
+                return false;
+            }
+
+            string libDir = ResolveLibDirectory(effective.LibDirectory);
+            lock (StateLock)
+            {
+                if (SharedManager != null)
+                {
+                    SharedManager.Dispose();
+                    SharedManager = null;
+                }
+                var transport = new AntManagedReflectionTransport(
+                    m => CPH.LogInfo(LogTag + " " + SanitizeLogText(m)),
+                    m => CPH.LogWarn(LogTag + " " + SanitizeLogText(m)));
+                SharedManager = new AntPlusHrmManager(
+                    transport,
+                    sample => SharedBridge.ProcessSample(sample, LoadSettings()),
+                    (devId, bpm) => CPH.LogInfo(LogTag + " Scan entdeckt: Sensor ID " + devId + " (" + bpm + " BPM)"),
+                    m => CPH.LogInfo(LogTag + " " + SanitizeLogText(m)),
+                    m => CPH.LogWarn(LogTag + " " + SanitizeLogText(m)));
+                return SharedManager.Start(effective, keyBytes, libDir);
+            }
+        }
+        catch (Exception ex)
+        {
+            CPH.LogError(LogTag + " Fehler in StartMonitor: " + SanitizeLogText(ex.Message));
+            return false;
+        }
+    }
+
+    public bool StopMonitor()
+    {
+        try
+        {
+            lock (StateLock)
+            {
+                if (SharedManager != null)
+                {
+                    SharedManager.Dispose();
+                    SharedManager = null;
+                }
+            }
+            CPH.LogInfo(LogTag + " ANT+ Monitor gestoppt.");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            CPH.LogError(LogTag + " Fehler in StopMonitor: " + SanitizeLogText(ex.Message));
+            return false;
+        }
+    }
+
+    public bool SendTestBpm()
+    {
+        try
+        {
+            PluginSettings effective = BuildEffectiveSettingsWithArgOverrides();
+            EnsureBridge();
+            int bpm = GetArgInt("bpm", 98);
+            bool connected = GetArgBool("connected", true);
+            string slug = GetArgString("sensorSlug");
+            if (string.IsNullOrEmpty(slug)) slug = "primary";
+            string name = GetArgString("sensorName");
+            if (string.IsNullOrEmpty(name)) name = "Haupt-Sensor";
+            bool isPrimary = GetArgBool("isPrimary", true);
+
+            var sample = new HeartRateSample
+            {
+                DeviceNumber = 42819,
+                SensorName = name,
+                SensorSlug = slug,
+                IsPrimary = isPrimary,
+                Bpm = bpm,
+                Connected = connected,
+                TimestampUtc = GetUtcNow()
+            };
+            SharedBridge.ProcessSample(sample, effective);
+            LogDebug("Test-BPM gesendet: " + bpm + " BPM (" + slug + ")");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            CPH.LogError(LogTag + " Fehler in SendTestBpm: " + SanitizeLogText(ex.Message));
+            return false;
+        }
+    }
+
+    public void Dispose()
+    {
+        try { StopMonitor(); } catch { }
+    }
+
+    private void EnsureBridge()
+    {
+        lock (StateLock)
+        {
+            if (SharedBridge == null)
+                SharedBridge = new HeartRateBridgeService(this);
+        }
+    }
+
+    private PluginSettings BuildEffectiveSettingsWithArgOverrides()
+    {
+        PluginSettings s = LoadSettings().Clone();
+        string vBpm = GetArgString("hrVarBpm");
+        if (!string.IsNullOrEmpty(vBpm)) s.VarBpmName = vBpm;
+        string vConn = GetArgString("hrVarConnected");
+        if (!string.IsNullOrEmpty(vConn)) s.VarConnectedName = vConn;
+        string vZone = GetArgString("hrVarZone");
+        if (!string.IsNullOrEmpty(vZone)) s.VarZoneName = vZone;
+        string vLast = GetArgString("hrVarLastUpdate");
+        if (!string.IsNullOrEmpty(vLast)) s.VarLastUpdateName = vLast;
+        string actUpd = GetArgString("hrActionOnUpdated");
+        if (!string.IsNullOrEmpty(actUpd)) s.ActionOnUpdated = actUpd;
+        string actZone = GetArgString("hrActionOnZoneChanged");
+        if (!string.IsNullOrEmpty(actZone)) s.ActionOnZoneChanged = actZone;
+        string actThr = GetArgString("hrActionOnThresholdReached");
+        if (!string.IsNullOrEmpty(actThr)) s.ActionOnThresholdReached = actThr;
+        string wsEv = GetArgString("hrWebSocketEvent");
+        if (!string.IsNullOrEmpty(wsEv)) s.WebSocketEventName = wsEv;
+        int minMs = GetArgInt("hrMinUpdateIntervalMs", -1);
+        if (minMs >= 100) s.MinUpdateIntervalMs = minMs;
+        int thrBpm = GetArgInt("hrAlertThresholdBpm", -1);
+        if (thrBpm >= 40) s.AlertThresholdBpm = thrBpm;
+        return s;
+    }
+
+    internal void SetGlobalTyped(string varName, object value)
+    {
+        if (string.IsNullOrWhiteSpace(varName)) return;
+        try { CPH.SetGlobalVar(varName, value, true); } catch { }
+    }
+
+    internal void BroadcastWebSocketJsonSafe(string json)
+    {
+        if (string.IsNullOrEmpty(json)) return;
+        try { CPH.WebsocketBroadcastJson(json); } catch { }
+    }
+
+    internal void TriggerFollowUpAction(string actionName, Dictionary<string, object> payloadArgs)
+    {
+        if (string.IsNullOrWhiteSpace(actionName)) return;
+        try
+        {
+            if (payloadArgs != null)
+            {
+                foreach (var kv in payloadArgs)
+                    CPH.SetArgument(kv.Key, kv.Value);
+            }
+            CPH.RunAction(actionName, true);
+        }
+        catch (Exception ex)
+        {
+            LogDebug("Follow-up Action '" + actionName + "' konnte nicht gestartet werden: " + ex.Message);
+        }
+    }
+
+    // =========================================================================
+    // 5. ATOMIC SETTINGS PERSISTENCE, BACKUP ROTATION & FAIL-CLOSED DPAPI
+    // =========================================================================
+    protected virtual string GetBaseDirectory() { return AppDomain.CurrentDomain.BaseDirectory; }
+    protected virtual string GetPluginRootDirectory() { return Path.Combine(Path.Combine(GetBaseDirectory(), PluginsRootFolderName), GitHubRepoName); }
+    protected virtual string GetDataDirectory() { return Path.Combine(GetPluginRootDirectory(), PluginDataFolderName); }
+    protected virtual string GetSettingsBackupsDirectory() { return Path.Combine(GetDataDirectory(), PluginBackupsFolderName); }
+    protected virtual string GetSettingsFilePath() { return Path.Combine(GetDataDirectory(), PluginSettingsFileName); }
+    protected virtual string GetUpdateOutputDirectory() { return Path.Combine(GetPluginRootDirectory(), PluginUpdatesFolderName); }
+    protected virtual string GetUpdateVersionDirectory(string folderName) { return Path.Combine(GetUpdateOutputDirectory(), folderName); }
+    protected virtual DateTime GetUtcNow() { return DateTime.UtcNow; }
+
+    private string ResolveLibDirectory(string configured)
+    {
+        if (string.IsNullOrWhiteSpace(configured) || configured.Trim() == @".\lib")
+            return Path.Combine(GetPluginRootDirectory(), PluginLibFolderName);
+        if (Path.IsPathRooted(configured))
+            return configured;
+        return Path.GetFullPath(Path.Combine(GetPluginRootDirectory(), configured));
+    }
+
+    protected virtual bool HasSettingsFile()
+    {
+        try { return File.Exists(GetSettingsFilePath()); }
+        catch { return false; }
+    }
+
+    private PluginSettings NormalizeSettings(PluginSettings raw)
+    {
+        PluginSettings s = raw != null ? raw.Clone() : new PluginSettings();
+        s.Language = NormalizeLanguage(s.Language);
+        s.UpdateChannel = NormalizeUpdateChannel(s.UpdateChannel);
+        if (s.CustomMessages == null)
+            s.CustomMessages = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (s.MinUpdateIntervalMs < 100) s.MinUpdateIntervalMs = 100;
+        if (s.ReconnectDelayMs < 1000) s.ReconnectDelayMs = 1000;
+        if (s.SignalTimeoutMs < 3000) s.SignalTimeoutMs = 3000;
+        if (s.ZoneNormalMin < 30) s.ZoneNormalMin = 70;
+        if (s.ZoneElevatedMin <= s.ZoneNormalMin) s.ZoneElevatedMin = s.ZoneNormalMin + 25;
+        if (s.ZoneHighMin <= s.ZoneElevatedMin) s.ZoneHighMin = s.ZoneElevatedMin + 25;
+        if (s.AlertThresholdBpm < 40) s.AlertThresholdBpm = 140;
+        if (string.IsNullOrWhiteSpace(s.VarBpmName)) s.VarBpmName = VarDefaultBpm;
+        if (string.IsNullOrWhiteSpace(s.VarConnectedName)) s.VarConnectedName = VarDefaultConnected;
+        if (string.IsNullOrWhiteSpace(s.VarZoneName)) s.VarZoneName = VarDefaultZone;
+        if (string.IsNullOrWhiteSpace(s.VarLastUpdateName)) s.VarLastUpdateName = VarDefaultLastUpdate;
+        if (string.IsNullOrWhiteSpace(s.WebSocketEventName)) s.WebSocketEventName = "heartrate:update";
+        if (string.IsNullOrWhiteSpace(s.LibDirectory)) s.LibDirectory = @".\lib";
+
+        if (s.SavedSensors == null || s.SavedSensors.Count == 0)
+        {
+            s.SavedSensors = new List<SensorProfile> { new SensorProfile() };
+        }
+        bool hasPrimary = false;
+        for (int i = 0; i < s.SavedSensors.Count; i++)
+        {
+            SensorProfile p = s.SavedSensors[i];
+            if (string.IsNullOrWhiteSpace(p.Name)) p.Name = "Sensor " + (i + 1);
+            p.Slug = SanitizeSlug(string.IsNullOrWhiteSpace(p.Slug) ? p.Name : p.Slug);
+            if (p.IsPrimary)
+            {
+                if (!hasPrimary) hasPrimary = true;
+                else p.IsPrimary = false;
+            }
+        }
+        if (!hasPrimary && s.SavedSensors.Count > 0)
+            s.SavedSensors[0].IsPrimary = true;
+        return s;
+    }
+
+    protected PluginSettings LoadSettings(bool forceReload = false)
+    {
+        string path = GetSettingsFilePath();
+        lock (StateLock)
+        {
+            try
+            {
+                if (File.Exists(path))
+                {
+                    DateTime writeUtc = File.GetLastWriteTimeUtc(path);
+                    if (!forceReload &&
+                        CachedSettings != null &&
+                        string.Equals(CachedSettingsPath, path, StringComparison.OrdinalIgnoreCase) &&
+                        writeUtc == CachedSettingsWriteUtc)
+                    {
+                        return CachedSettings;
+                    }
+                    string json = File.ReadAllText(path, Encoding.UTF8);
+                    PluginSettings loaded = JsonConvert.DeserializeObject<PluginSettings>(json);
+                    CachedSettings = NormalizeSettings(loaded);
+                    CachedSettingsWriteUtc = writeUtc;
+                    CachedSettingsPath = path;
+                    return CachedSettings;
+                }
+            }
+            catch (Exception ex)
+            {
+                CPH.LogWarn(LogTag + " Failed to read settings.json: " + SanitizeLogText(ex.Message));
+            }
+
+            PluginSettings defaults = new PluginSettings();
+            if (HasLegacySettings())
+            {
+                ApplyLegacySettingsTo(defaults);
+                try { SaveSettingsInternal(defaults, false); } catch { }
+            }
+            CachedSettings = NormalizeSettings(defaults);
+            CachedSettingsPath = path;
+            if (!File.Exists(path)) CachedSettingsWriteUtc = DateTime.MinValue;
+            return CachedSettings;
+        }
+    }
+
+    protected bool HasLegacySettings()
+    {
+        if (!string.IsNullOrEmpty(GetGlobalStringRaw(VarLanguage))) return true;
+        if (!string.IsNullOrEmpty(GetGlobalStringRaw(VarCheckForUpdates))) return true;
+        if (!string.IsNullOrEmpty(GetGlobalStringRaw(VarUpdateChannel))) return true;
+        return false;
+    }
+
+    private void ApplyLegacySettingsTo(PluginSettings target)
+    {
+        if (target == null) return;
+        string legacyLang = GetGlobalStringRaw(VarLanguage);
+        if (!string.IsNullOrEmpty(legacyLang)) target.Language = NormalizeLanguage(legacyLang);
+        string legacyCheck = GetGlobalStringRaw(VarCheckForUpdates);
+        if (!string.IsNullOrEmpty(legacyCheck)) target.CheckForUpdates = ParseBoolLoose(legacyCheck, true);
+        string legacyNotify = GetGlobalStringRaw(VarUpdateNotifyChat);
+        if (!string.IsNullOrEmpty(legacyNotify)) target.UpdateNotifyChat = ParseBoolLoose(legacyNotify, true);
+        string legacyChan = GetGlobalStringRaw(VarUpdateChannel);
+        if (!string.IsNullOrEmpty(legacyChan)) target.UpdateChannel = NormalizeUpdateChannel(legacyChan);
+    }
+
+    protected bool SaveSettings(PluginSettings settings)
+    {
+        lock (StateLock)
+        {
+            return SaveSettingsInternal(settings, true);
+        }
+    }
+
+    private bool SaveSettingsInternal(PluginSettings settings, bool createBackup)
+    {
+        try
+        {
+            EnsurePluginDirectoryAndReadmeLink();
+            PluginSettings normalized = NormalizeSettings(settings);
+            string dataDir = GetDataDirectory();
+            Directory.CreateDirectory(dataDir);
+
+            string settingsPath = GetSettingsFilePath();
+            if (createBackup && File.Exists(settingsPath))
+            {
+                try
+                {
+                    string backupsDir = GetSettingsBackupsDirectory();
+                    Directory.CreateDirectory(backupsDir);
+                    string stamp = GetUtcNow().ToString("yyyyMMdd_HHmmss_fff", CultureInfo.InvariantCulture);
+                    string backupPath = Path.Combine(backupsDir, "settings_" + stamp + ".json");
+                    File.Copy(settingsPath, backupPath, true);
+
+                    string[] existingBackups = Directory.GetFiles(backupsDir, "settings_*.json");
+                    if (existingBackups.Length > MaxSettingsBackups)
+                    {
+                        Array.Sort(existingBackups, StringComparer.OrdinalIgnoreCase);
+                        int toDelete = existingBackups.Length - MaxSettingsBackups;
+                        for (int i = 0; i < toDelete; i++)
+                        {
+                            try { File.Delete(existingBackups[i]); } catch { }
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            string json = JsonConvert.SerializeObject(normalized, Formatting.Indented);
+            string tmpPath = settingsPath + ".tmp";
+            File.WriteAllText(tmpPath, json, new UTF8Encoding(false));
+            if (File.Exists(settingsPath))
+                File.Replace(tmpPath, settingsPath, null);
+            else
+                File.Move(tmpPath, settingsPath);
+
+            CachedSettings = normalized;
+            CachedSettingsWriteUtc = File.GetLastWriteTimeUtc(settingsPath);
+            CachedSettingsPath = settingsPath;
+
+            SetVar(VarLanguage, normalized.Language);
+            SetVar(VarCheckForUpdates, normalized.CheckForUpdates ? "true" : "false");
+            SetVar(VarUpdateNotifyChat, normalized.UpdateNotifyChat ? "true" : "false");
+            SetVar(VarUpdateChannel, normalized.UpdateChannel);
+            SetVar(VarScriptVersion, ScriptVersion);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            CPH.LogError(LogTag + " Failed to save settings.json: " + SanitizeLogText(ex.Message));
+            return false;
+        }
+    }
+
+    protected bool IsDebugModeEnabled()
+    {
+        try
+        {
+            PluginSettings s = LoadSettings();
+            return s != null && s.DebugMode;
+        }
+        catch { return false; }
+    }
+
+    protected void LogDebug(string message)
+    {
+        if (string.IsNullOrEmpty(message) || !IsDebugModeEnabled()) return;
+        try { CPH.LogInfo(LogTag + " [DEBUG] " + SanitizeLogText(message)); } catch { }
+    }
+
+    // Fail-closed DPAPI secret file helpers (NEVER write plaintext fallback!)
+    private const string DpapiSecretPrefix = "dpapi:";
+
+    private static bool ResolveProtectedDataTypes(out Type pdType, out Type scopeType)
+    {
+        const string strongAsm = "System.Security, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a";
+        pdType = Type.GetType("System.Security.Cryptography.ProtectedData, " + strongAsm, false);
+        scopeType = Type.GetType("System.Security.Cryptography.DataProtectionScope, " + strongAsm, false);
+        if (pdType == null || scopeType == null)
+        {
+            try
+            {
+                Assembly asm = Assembly.Load(strongAsm);
+                if (asm != null)
+                {
+                    pdType = asm.GetType("System.Security.Cryptography.ProtectedData", false);
+                    scopeType = asm.GetType("System.Security.Cryptography.DataProtectionScope", false);
+                }
+            }
+            catch { }
+        }
+        return pdType != null && scopeType != null;
+    }
+
+    private static bool TryProtectSecretDpapi(string plainText, out string protectedText)
+    {
+        protectedText = null;
+        try
+        {
+            if (!ResolveProtectedDataTypes(out Type pdType, out Type scopeType)) return false;
+            object scope = Enum.Parse(scopeType, "CurrentUser");
+            MethodInfo m = pdType.GetMethod("Protect", new Type[] { typeof(byte[]), typeof(byte[]), scopeType });
+            if (m == null) return false;
+            byte[] cipher = (byte[])m.Invoke(null, new object[] { new UTF8Encoding(false).GetBytes(plainText), null, scope });
+            if (cipher == null || cipher.Length == 0) return false;
+            protectedText = DpapiSecretPrefix + Convert.ToBase64String(cipher);
+            return true;
+        }
+        catch { return false; }
+    }
+
+    private static bool TryUnprotectSecretDpapi(string storedText, out string plainText)
+    {
+        plainText = null;
+        try
+        {
+            if (string.IsNullOrEmpty(storedText) || !storedText.StartsWith(DpapiSecretPrefix, StringComparison.Ordinal)) return false;
+            if (!ResolveProtectedDataTypes(out Type pdType, out Type scopeType)) return false;
+            object scope = Enum.Parse(scopeType, "CurrentUser");
+            MethodInfo m = pdType.GetMethod("Unprotect", new Type[] { typeof(byte[]), typeof(byte[]), scopeType });
+            if (m == null) return false;
+            byte[] cipher = Convert.FromBase64String(storedText.Substring(DpapiSecretPrefix.Length).Trim());
+            byte[] plain = (byte[])m.Invoke(null, new object[] { cipher, null, scope });
+            if (plain == null) return false;
+            plainText = new UTF8Encoding(false).GetString(plain);
+            return true;
+        }
+        catch { return false; }
+    }
+
+    protected string ReadSecretFile(string fileName)
+    {
+        try
+        {
+            string safeName = Path.GetFileName(fileName ?? "");
+            if (string.IsNullOrEmpty(safeName)) return "";
+            string path = Path.Combine(GetDataDirectory(), safeName);
+            if (!File.Exists(path)) return "";
+            string raw = StripControlChars(File.ReadAllText(path, Encoding.UTF8)).Trim();
+            if (raw.StartsWith(DpapiSecretPrefix, StringComparison.Ordinal))
+            {
+                return TryUnprotectSecretDpapi(raw, out string decrypted)
+                    ? StripControlChars(decrypted).Trim()
+                    : "";
+            }
+            if (!string.IsNullOrEmpty(raw))
+            {
+                try { SaveSecretFile(safeName, raw); } catch { }
+            }
+            return raw;
+        }
+        catch { return ""; }
+    }
+
+    protected bool SaveSecretFile(string fileName, string secretValue)
+    {
+        try
+        {
+            string safeName = Path.GetFileName(fileName ?? "");
+            if (string.IsNullOrEmpty(safeName)) return false;
+            string dataDir = GetDataDirectory();
+            Directory.CreateDirectory(dataDir);
+            string path = Path.Combine(dataDir, safeName);
+            string cleaned = StripControlChars(secretValue ?? "").Trim();
+            if (string.IsNullOrEmpty(cleaned))
+            {
+                if (File.Exists(path)) File.Delete(path);
+                return true;
+            }
+            // Fail-closed DPAPI: NEVER write plaintext fallback!
+            if (!TryProtectSecretDpapi(cleaned, out string dpapiText))
+            {
+                CPH.LogError(LogTag + " DPAPI-Verschlüsselung nicht verfügbar — Secret '" + safeName + "' wurde aus Sicherheitsgründen NICHT gespeichert.");
+                return false;
+            }
+            string tmpPath = path + ".tmp";
+            File.WriteAllText(tmpPath, dpapiText, new UTF8Encoding(false));
+            if (File.Exists(path)) File.Replace(tmpPath, path, null);
+            else File.Move(tmpPath, path);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            CPH.LogWarn(LogTag + " Failed to save secret file: " + SanitizeLogText(ex.Message));
+            return false;
+        }
+    }
+
+    // =========================================================================
+    // 6. 8-LANGUAGE (+ CUSTOM) i18n SYSTEM
+    // =========================================================================
+    private static readonly string[] CustomMessageKeys = new string[]
+    {
+        "hrMsgUpdateAvailable",
+        "hrMsgUpdateUpToDate",
+        "hrMsgUpdateCheckFailed",
+        "hrMsgUpdateDenied",
+        "hrMsgUpdateDownloadSuccess",
+        "hrMsgUpdateDownloadFileOnly",
+        "hrMsgUpdateDownloadFailed",
+        "hrMsgUpdateDownloadDenied"
+    };
+
+    private string GetLanguage()
+    {
+        string argLang = GetArgString("hrLanguage");
+        if (!string.IsNullOrEmpty(argLang))
+        {
+            string norm = NormalizeLanguage(argLang);
+            SetVar(VarLanguage, norm);
+            return norm;
+        }
+        if (HasSettingsFile())
+        {
+            PluginSettings s = LoadSettings();
+            if (s != null && !string.IsNullOrEmpty(s.Language))
+                return NormalizeLanguage(s.Language);
+        }
+        string gLang = GetGlobalStringRaw(VarLanguage);
+        return !string.IsNullOrEmpty(gLang) ? NormalizeLanguage(gLang) : "de";
+    }
+
+    private string NormalizeLanguage(string raw)
+    {
+        if (string.IsNullOrEmpty(raw)) return "de";
+        string s = raw.Trim().ToLowerInvariant().Replace("_", "-");
+        switch (s)
+        {
+            case "custom": case "eigen": return "custom";
+            case "de": case "german": case "deutsch": return "de";
+            case "en": case "english": return "en";
+            case "es": case "spanish": return "es";
+            case "fr": case "french": return "fr";
+            case "pt": case "pt-br": case "ptbr": return "pt-br";
+            case "tr": case "turkish": return "tr";
+            case "nl": case "dutch": return "nl";
+            case "pl": case "polish": return "pl";
+            default: return "de";
+        }
+    }
+
+    private string Msg(string key, string lang)
+    {
+        string norm = NormalizeLanguage(lang);
+        if (norm == "custom")
+        {
+            if (HasSettingsFile())
+            {
+                PluginSettings s = LoadSettings();
+                if (s != null && s.CustomMessages != null && s.CustomMessages.TryGetValue(key, out string val) && !string.IsNullOrEmpty(val))
+                    return val;
+            }
+            return GetBuiltInMessage(key, "de");
+        }
+        return GetBuiltInMessage(key, norm);
+    }
+
+    private string GetBuiltInMessage(string key, string lang)
+    {
+        switch (lang)
+        {
+            case "en": return GetMessagesEn(key);
+            case "es": return GetMessagesEs(key);
+            case "fr": return GetMessagesFr(key);
+            case "pt-br": return GetMessagesPtBr(key);
+            case "tr": return GetMessagesTr(key);
+            case "nl": return GetMessagesNl(key);
+            case "pl": return GetMessagesPl(key);
+            default: return GetMessagesDe(key);
+        }
+    }
+
+    private string GetMessagesDe(string key)
+    {
+        switch (key)
+        {
+            case "hrMsgUpdateAvailable": return "🔔 Heart Rate-Update verfügbar! Aktuell: v%currentVersion% → Neu: v%latestVersion% | %url%";
+            case "hrMsgUpdateUpToDate": return "✅ Heart Rate ist auf dem neuesten Stand (v%currentVersion%).";
+            case "hrMsgUpdateCheckFailed": return "⚠️ Update-Prüfung fehlgeschlagen (aktuell: v%currentVersion%).";
+            case "hrMsgUpdateDenied": return "❌ %user%, nur der Broadcaster darf den Update-Check ausführen!";
+            case "hrMsgUpdateDownloadSuccess": return "📦 Update v%latestVersion% gespeichert (%filePath%) & in die Zwischenablage kopiert! Streamer.bot: Import → Strg+V → Import.";
+            case "hrMsgUpdateDownloadFileOnly": return "📦 Update v%latestVersion% gespeichert unter: %filePath%";
+            case "hrMsgUpdateDownloadFailed": return "❌ Download von Update v%latestVersion% fehlgeschlagen.";
+            case "hrMsgUpdateDownloadDenied": return "❌ %user%, nur der Broadcaster darf das Update herunterladen!";
+            default: return "";
+        }
+    }
+
+    private string GetMessagesEn(string key)
+    {
+        switch (key)
+        {
+            case "hrMsgUpdateAvailable": return "🔔 Heart Rate update available! Current: v%currentVersion% → Latest: v%latestVersion% | %url%";
+            case "hrMsgUpdateUpToDate": return "✅ Heart Rate is up to date (v%currentVersion%).";
+            case "hrMsgUpdateCheckFailed": return "⚠️ Update check failed (current: v%currentVersion%).";
+            case "hrMsgUpdateDenied": return "❌ %user%, only the broadcaster can run the update check!";
+            case "hrMsgUpdateDownloadSuccess": return "📦 Update v%latestVersion% saved (%filePath%) & copied to clipboard! Streamer.bot: Import → Ctrl+V → Import.";
+            case "hrMsgUpdateDownloadFileOnly": return "📦 Update v%latestVersion% saved to: %filePath%";
+            case "hrMsgUpdateDownloadFailed": return "❌ Failed to download update v%latestVersion%.";
+            case "hrMsgUpdateDownloadDenied": return "❌ %user%, only the broadcaster can download updates!";
+            default: return GetMessagesDe(key);
+        }
+    }
+
+    private string GetMessagesEs(string key) { return GetMessagesEn(key); }
+    private string GetMessagesFr(string key) { return GetMessagesEn(key); }
+    private string GetMessagesPtBr(string key) { return GetMessagesEn(key); }
+    private string GetMessagesTr(string key) { return GetMessagesEn(key); }
+    private string GetMessagesNl(string key) { return GetMessagesEn(key); }
+    private string GetMessagesPl(string key) { return GetMessagesEn(key); }
+
+    // =========================================================================
+    // 7. DUAL-CHANNEL GITHUB UPDATER (!hrUpdate / !hrGetUpdate)
+    // =========================================================================
+    public bool CheckForUpdate()
+    {
+        try
+        {
+            EnsurePluginDirectoryAndReadmeLink();
+            PluginSettings settings = LoadSettings();
+            string lang = GetLanguage();
+            if (!settings.CheckForUpdates) return true;
+            RunUpdateCheck(lang, false, null);
+        }
+        catch (Exception ex) { CPH.LogError(LogTag + " CheckForUpdate: " + SanitizeLogText(ex.Message)); }
+        return true;
+    }
+
+    public bool CheckUpdateManual()
+    {
+        try
+        {
+            string lang = GetLanguage();
+            if (!HasBroadcasterPermission(out string userName))
+            {
+                SafeSendMessage(Msg("hrMsgUpdateDenied", lang).Replace("%user%", SanitizeUserName(userName)));
+                return true;
+            }
+            if (IsManualUpdateRateLimited()) return true;
+            SetVar(VarLastManualUpdateIso, GetUtcNow().ToString("o", CultureInfo.InvariantCulture));
+            ParseUpdateDownloadFlags(GetArgString("rawInput"), out bool _, out bool _, out string chanOverride);
+            RunUpdateCheck(lang, true, chanOverride);
+        }
+        catch (Exception ex) { CPH.LogError(LogTag + " CheckUpdateManual: " + SanitizeLogText(ex.Message)); }
+        return true;
+    }
+
+    public bool DownloadUpdate()
+    {
+        try
+        {
+            string lang = GetLanguage();
+            if (!HasBroadcasterPermission(out string userName))
+            {
+                SafeSendMessage(Msg("hrMsgUpdateDownloadDenied", lang).Replace("%user%", SanitizeUserName(userName)));
+                return true;
+            }
+            if (IsManualUpdateRateLimited()) return true;
+            SetVar(VarLastManualUpdateIso, GetUtcNow().ToString("o", CultureInfo.InvariantCulture));
+            ParseUpdateDownloadFlags(GetArgString("rawInput"), out bool forceDl, out bool fullImp, out string chanOverride);
+            bool allowDowngrade = string.Equals(chanOverride, "stable", StringComparison.OrdinalIgnoreCase);
+            UpdateDownloadResult dl = ExecuteUpdateDownload(forceDl, fullImp, chanOverride, allowDowngrade);
+            if (dl.UpToDate)
+                SafeSendMessage(Msg("hrMsgUpdateUpToDate", lang).Replace("%currentVersion%", ScriptVersion));
+            else if (!dl.Success)
+                SafeSendMessage(Msg("hrMsgUpdateDownloadFailed", lang).Replace("%latestVersion%", dl.DisplayVersion));
+            else
+            {
+                string tpl = dl.CopiedToClipboard ? "hrMsgUpdateDownloadSuccess" : "hrMsgUpdateDownloadFileOnly";
+                SafeSendMessage(Msg(tpl, lang)
+                    .Replace("%latestVersion%", dl.DisplayVersion)
+                    .Replace("%filePath%", FormatChatSafePath(dl.FilePath, false)));
+            }
+        }
+        catch (Exception ex) { CPH.LogError(LogTag + " DownloadUpdate: " + SanitizeLogText(ex.Message)); }
+        return true;
+    }
+
+    private string NormalizeUpdateChannel(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return DefaultUpdateChannel;
+        string s = raw.Trim().ToLowerInvariant();
+        if (s == "stable" || s == "release" || s == "main") return "stable";
+        if (s == "dev" || s == "beta") return "dev";
+        return DefaultUpdateChannel;
+    }
+
+    private string GetEffectiveUpdateChannel(string channelOverride = null)
+    {
+        if (!string.IsNullOrWhiteSpace(channelOverride)) return NormalizeUpdateChannel(channelOverride);
+        PluginSettings s = LoadSettings();
+        return NormalizeUpdateChannel(s.UpdateChannel);
+    }
+
+    private void ParseUpdateDownloadFlags(string rawInput, out bool forceDownload, out bool fullImport, out string channelOverride)
+    {
+        forceDownload = false; fullImport = false; channelOverride = null;
+        if (string.IsNullOrWhiteSpace(rawInput)) return;
+        string[] parts = rawInput.ToLowerInvariant().Split(new char[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+        for (int i = 0; i < parts.Length; i++)
+        {
+            if (parts[i] == "force") forceDownload = true;
+            else if (parts[i] == "full" || parts[i] == "all") fullImport = true;
+            else if (parts[i] == "stable" || parts[i] == "dev") channelOverride = parts[i];
+        }
+    }
+
+    private class UpdateCheckResult
+    {
+        public bool Success;
+        public string Channel = DefaultUpdateChannel;
+        public bool UpdateAvailable;
+        public string LatestVersion = "";
+        public string DisplayVersion = "";
+        public string RefForRaw = "";
+        public string FolderName = "";
+        public string ReleaseUrl = "";
+        public string ShortSha = "";
+        public string ErrorMessage = "";
+    }
+
+    private class UpdateDownloadResult
+    {
+        public bool Success;
+        public bool UpToDate;
+        public bool CopiedToClipboard;
+        public string Channel = DefaultUpdateChannel;
+        public string FilePath = "";
+        public string DisplayVersion = "";
+        public string ReleaseUrl = "";
+        public string ErrorMessage = "";
+        public string PayloadContent = "";
+    }
+
+    private UpdateCheckResult QueryUpdateInfo(string channelOverride = null)
+    {
+        string channel = GetEffectiveUpdateChannel(channelOverride);
+        var res = new UpdateCheckResult { Channel = channel };
+        try
+        {
+            if (channel == "dev")
+            {
+                string json = HttpGetBounded(GitHubDevCommitUrl, "api.github.com", "application/vnd.github+json", UpdateCheckTimeoutMs, MaxReleaseJsonBytes);
+                if (string.IsNullOrEmpty(json)) { res.ErrorMessage = "Keine Antwort von GitHub (dev)."; return res; }
+                JObject obj = JObject.Parse(json);
+                string fullSha = obj["sha"] != null ? obj["sha"].ToString().Trim() : "";
+                if (!StrictCommitShaRegex.IsMatch(fullSha)) { res.ErrorMessage = "Ungültige Commit-SHA."; return res; }
+                string shortSha = fullSha.Substring(0, 7).ToLowerInvariant();
+                string installedSha = !string.IsNullOrEmpty(BuiltDevSha) ? BuiltDevSha.Trim().ToLowerInvariant() : GetGlobalStringRaw(VarInstalledDevSha).Trim().ToLowerInvariant();
+                if (installedSha.Length > 7) installedSha = installedSha.Substring(0, 7);
+                bool updateAvailable = string.IsNullOrEmpty(installedSha) || !string.Equals(installedSha, shortSha, StringComparison.OrdinalIgnoreCase);
+
+                res.Success = true;
+                res.UpdateAvailable = updateAvailable;
+                res.LatestVersion = "dev-" + shortSha;
+                res.DisplayVersion = ScriptVersion + " • Commit " + shortSha + " (DEV)";
+                res.RefForRaw = fullSha;
+                res.FolderName = "dev-" + shortSha;
+                res.ShortSha = shortSha;
+                res.ReleaseUrl = GitHubDevBranchUrl;
+
+                SetVar(VarScriptVersion, ScriptVersion);
+                SetVar(VarLatestDevSha, shortSha);
+                SetVar(VarLatestVersion, "dev-" + shortSha);
+                SetVar(VarUpdateAvailable, updateAvailable ? "true" : "false");
+                SetVar(VarLastUpdateCheckIso, GetUtcNow().ToString("o", CultureInfo.InvariantCulture));
+                return res;
+            }
+            else
+            {
+                string json = HttpGetBounded(GitHubLatestReleaseUrl, "api.github.com", "application/vnd.github+json", UpdateCheckTimeoutMs, MaxReleaseJsonBytes);
+                if (string.IsNullOrEmpty(json)) { res.ErrorMessage = "Keine Antwort von GitHub Releases."; return res; }
+                JObject obj = JObject.Parse(json);
+                string tagName = obj["tag_name"] != null ? obj["tag_name"].ToString().Trim() : "";
+                string cleanLatest = NormalizeVersionString(tagName);
+                if (!StrictTagNameRegex.IsMatch(tagName) || !StrictCleanVersionRegex.IsMatch(cleanLatest))
+                {
+                    res.ErrorMessage = "Ungültiges Release-Tag.";
+                    return res;
+                }
+                bool updateAvailable = IsNewerVersion(ScriptVersion, tagName);
+                res.Success = true;
+                res.UpdateAvailable = updateAvailable;
+                res.LatestVersion = cleanLatest;
+                res.DisplayVersion = "v" + cleanLatest + " (STABLE)";
+                res.RefForRaw = tagName;
+                res.FolderName = cleanLatest;
+                res.ReleaseUrl = ValidateReleaseUrl(obj["html_url"] != null ? obj["html_url"].ToString().Trim() : "");
+
+                SetVar(VarScriptVersion, ScriptVersion);
+                SetVar(VarLatestVersion, cleanLatest);
+                SetVar(VarUpdateAvailable, updateAvailable ? "true" : "false");
+                SetVar(VarLastUpdateCheckIso, GetUtcNow().ToString("o", CultureInfo.InvariantCulture));
+                return res;
+            }
+        }
+        catch (Exception ex)
+        {
+            res.ErrorMessage = SanitizeLogText(ex.Message);
+            return res;
+        }
+    }
+
+    private UpdateDownloadResult ExecuteUpdateDownload(bool forceDownload, bool fullImport, string channelOverride, bool allowDowngrade)
+    {
+        var dl = new UpdateDownloadResult();
+        UpdateCheckResult info = QueryUpdateInfo(channelOverride);
+        dl.Channel = info.Channel;
+        if (!info.Success) { dl.ErrorMessage = info.ErrorMessage; return dl; }
+        dl.DisplayVersion = info.DisplayVersion;
+        dl.ReleaseUrl = info.ReleaseUrl;
+        if (!info.UpdateAvailable && !forceDownload && !allowDowngrade) { dl.UpToDate = true; return dl; }
+        if (!StrictUpdateFolderNameRegex.IsMatch(info.FolderName)) { dl.ErrorMessage = "Unsicherer Ordnername."; return dl; }
+
+        string kind = fullImport ? "import" : "update";
+        string rawUrl = string.Format(CultureInfo.InvariantCulture, GitHubRawFileUrlTemplate, Uri.EscapeDataString(info.RefForRaw), kind + ".sb");
+        string content = HttpGetBounded(rawUrl, "raw.githubusercontent.com", "text/plain", UpdateDownloadTimeoutMs, MaxImportDownloadBytes);
+        if (string.IsNullOrEmpty(content)) { dl.ErrorMessage = "Download fehlgeschlagen."; return dl; }
+        content = content.Trim();
+        if (!ValidateStreamerBotImportPayload(content, out string valErr)) { dl.ErrorMessage = valErr; return dl; }
+
+        string fileName = kind + ".sb";
+        if (RequireSha256Verification)
+        {
+            string sumsUrl = string.Format(CultureInfo.InvariantCulture, GitHubRawFileUrlTemplate, Uri.EscapeDataString(info.RefForRaw), Sha256SumsFileName);
+            string sums = HttpGetBounded(sumsUrl, "raw.githubusercontent.com", "text/plain", UpdateCheckTimeoutMs, MaxSha256SumsBytes);
+            if (!VerifyPayloadSha256(content, fileName, sums, out string shaErr)) { dl.ErrorMessage = shaErr; return dl; }
+        }
+
+        EnsurePluginDirectoryAndReadmeLink();
+        string versionDir = Path.GetFullPath(GetUpdateVersionDirectory(info.FolderName));
+        Directory.CreateDirectory(versionDir);
+        string filePath = Path.Combine(versionDir, fileName);
+        File.WriteAllText(filePath, content, Encoding.ASCII);
+
+        if (info.Channel == "dev" && !string.IsNullOrEmpty(info.ShortSha))
+        {
+            SetVar(VarLastDownloadedDevSha, info.ShortSha);
+            SetVar(VarInstalledDevSha, info.ShortSha);
+            SetVar(VarUpdateAvailable, "false");
+        }
+        dl.PayloadContent = content;
+        dl.CopiedToClipboard = TryCopyToClipboard(content);
+        dl.FilePath = filePath;
+        dl.Success = true;
+        return dl;
+    }
+
+    private void RunUpdateCheck(string lang, bool isManualCommand, string channelOverride)
+    {
+        UpdateCheckResult info = QueryUpdateInfo(channelOverride);
+        if (!info.Success)
+        {
+            if (isManualCommand) SafeSendMessage(Msg("hrMsgUpdateCheckFailed", lang).Replace("%currentVersion%", ScriptVersion));
+            return;
+        }
+        if (info.UpdateAvailable)
+        {
+            PluginSettings s = LoadSettings();
+            if (isManualCommand || s.UpdateNotifyChat)
+            {
+                SafeSendMessage(Msg("hrMsgUpdateAvailable", lang)
+                    .Replace("%currentVersion%", ScriptVersion)
+                    .Replace("%latestVersion%", info.DisplayVersion)
+                    .Replace("%url%", info.ReleaseUrl));
+            }
+        }
+        else if (isManualCommand)
+        {
+            SafeSendMessage(Msg("hrMsgUpdateUpToDate", lang).Replace("%currentVersion%", ScriptVersion));
+        }
+    }
+
+    // =========================================================================
+    // 8. WPF DARK-MODE SETTINGS GUI (5 TABS + MULTI-SENSOR MANAGER)
+    // =========================================================================
+    public bool OpenSettingsGui()
+    {
+        try
+        {
+            EnsurePluginDirectoryAndReadmeLink();
+            lock (GuiLock)
+            {
+                if (ActiveGuiWindow != null)
+                {
+                    try
+                    {
+                        ActiveGuiWindow.Dispatcher.Invoke(delegate
+                        {
+                            if (ActiveGuiWindow.WindowState == WindowState.Minimized)
+                                ActiveGuiWindow.WindowState = WindowState.Normal;
+                            ActiveGuiWindow.Activate();
+                        });
+                    }
+                    catch { }
+                    return true;
+                }
+            }
+
+            var t = new Thread(new ThreadStart(delegate
+            {
+                try
+                {
+                    ShowSettingsWindowOnStaThread();
+                }
+                catch (Exception ex)
+                {
+                    CPH.LogError(LogTag + " GUI Fehler: " + SanitizeLogText(ex.Message));
+                }
+            }));
+            t.SetApartmentState(ApartmentState.STA);
+            t.IsBackground = true;
+            t.Start();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            CPH.LogError(LogTag + " OpenSettingsGui: " + SanitizeLogText(ex.Message));
+            return false;
+        }
+    }
+
+    private void ShowSettingsWindowOnStaThread()
+    {
+        PluginSettings working = LoadSettings(true).Clone();
+        DateTime lastKnownSettingsWriteUtc = HasSettingsFile() ? File.GetLastWriteTimeUtc(GetSettingsFilePath()) : DateTime.MinValue;
+        bool isWindowClosed = false;
+        int checkSeq = 0;
+
+        Window win = (Window)XamlReader.Parse(BuildSettingsXaml());
+        string chanLabel = string.Equals(working.UpdateChannel, "dev", StringComparison.OrdinalIgnoreCase) ? "DEV" : "STABLE";
+        win.Title = "Heart Rate Settings — v" + ScriptVersion + " (" + chanLabel + ")";
+        win.Icon = CreatePluginWindowIcon();
+
+        win.SourceInitialized += delegate
+        {
+            try
+            {
+                IntPtr hwnd = new WindowInteropHelper(win).Handle;
+                int dark = 1;
+                if (DwmSetWindowAttribute(hwnd, 20, ref dark, sizeof(int)) != 0)
+                    DwmSetWindowAttribute(hwnd, 19, ref dark, sizeof(int));
+            }
+            catch { }
+        };
+
+        lock (GuiLock) { ActiveGuiWindow = win; }
+
+        // Resolve controls
+        var txtVerBadge = (TextBlock)win.FindName("TxtVerBadge");
+        var bdChanBadge = (Border)win.FindName("BdChanBadge");
+        var txtChanBadge = (TextBlock)win.FindName("TxtChanBadge");
+        var txtFooterStatus = (TextBlock)win.FindName("TxtFooterStatus");
+        var btnDefaults = (Button)win.FindName("BtnDefaults");
+        var btnCancel = (Button)win.FindName("BtnCancel");
+        var btnSave = (Button)win.FindName("BtnSave");
+
+        // Top Nav & Tab Panels
+        var navBtns = new Button[]
+        {
+            (Button)win.FindName("NavBtn0"),
+            (Button)win.FindName("NavBtn1"),
+            (Button)win.FindName("NavBtn2"),
+            (Button)win.FindName("NavBtn3"),
+            (Button)win.FindName("NavBtn4")
+        };
+        var tabPanels = new UIElement[]
+        {
+            (UIElement)win.FindName("TabPanel0"),
+            (UIElement)win.FindName("TabPanel1"),
+            (UIElement)win.FindName("TabPanel2"),
+            (UIElement)win.FindName("TabPanel3"),
+            (UIElement)win.FindName("TabPanel4")
+        };
+
+        // Tab 1 Sub-Navigation
+        var tab1SubBtns = new Button[]
+        {
+            (Button)win.FindName("Tab1SubBtn0"),
+            (Button)win.FindName("Tab1SubBtn1"),
+            (Button)win.FindName("Tab1SubBtn2"),
+            (Button)win.FindName("Tab1SubBtn3")
+        };
+        var tab1SubPanels = new UIElement[]
+        {
+            (UIElement)win.FindName("Tab1SubPanel0"),
+            (UIElement)win.FindName("Tab1SubPanel1"),
+            (UIElement)win.FindName("Tab1SubPanel2"),
+            (UIElement)win.FindName("Tab1SubPanel3")
+        };
+
+        // Tab 1.0: Sensors & ANT+
+        var listSensors = (ListBox)win.FindName("ListSensors");
+        var txtNewSensorName = (TextBox)win.FindName("TxtNewSensorName");
+        var txtNewSensorId = (TextBox)win.FindName("TxtNewSensorId");
+        var btnAddSensor = (Button)win.FindName("BtnAddSensor");
+        var btnScanSensor = (Button)win.FindName("BtnScanSensor");
+        var btnConnSensor = (Button)win.FindName("BtnConnSensor");
+        var btnDiscSensor = (Button)win.FindName("BtnDiscSensor");
+        var btnPrimarySensor = (Button)win.FindName("BtnPrimarySensor");
+        var btnDelSensor = (Button)win.FindName("BtnDelSensor");
+        var txtUsbIndex = (TextBox)win.FindName("TxtUsbIndex");
+        var txtMinInterval = (TextBox)win.FindName("TxtMinInterval");
+        var txtWsEvent = (TextBox)win.FindName("TxtWsEvent");
+        var chkAutoReconnect = (CheckBox)win.FindName("ChkAutoReconnect");
+        var chkWsBroadcast = (CheckBox)win.FindName("ChkWsBroadcast");
+        var pwdAntKey = (PasswordBox)win.FindName("PwdAntKey");
+        var btnSaveAntKey = (Button)win.FindName("BtnSaveAntKey");
+        var txtDllStatus = (TextBlock)win.FindName("TxtDllStatus");
+
+        // Tab 1.1: Zones & Alerts
+        var txtZoneNormal = (TextBox)win.FindName("TxtZoneNormal");
+        var txtZoneElevated = (TextBox)win.FindName("TxtZoneElevated");
+        var txtZoneHigh = (TextBox)win.FindName("TxtZoneHigh");
+        var txtAlertThreshold = (TextBox)win.FindName("TxtAlertThreshold");
+        var txtZoneCooldown = (TextBox)win.FindName("TxtZoneCooldown");
+        var txtThresholdCooldown = (TextBox)win.FindName("TxtThresholdCooldown");
+        var txtActionUpdated = (TextBox)win.FindName("TxtActionUpdated");
+        var txtActionZone = (TextBox)win.FindName("TxtActionZone");
+        var txtActionThreshold = (TextBox)win.FindName("TxtActionThreshold");
+        var txtVarBpm = (TextBox)win.FindName("TxtVarBpm");
+        var txtVarConnected = (TextBox)win.FindName("TxtVarConnected");
+        var txtVarZone = (TextBox)win.FindName("TxtVarZone");
+        var txtVarLastUpdate = (TextBox)win.FindName("TxtVarLastUpdate");
+
+        // Tab 1.2: Live-Simulator
+        var sldSimBpm = (Slider)win.FindName("SldSimBpm");
+        var txtSimBpmVal = (TextBlock)win.FindName("TxtSimBpmVal");
+        var btnSimSend = (Button)win.FindName("BtnSimSend");
+        var btnStartMonitor = (Button)win.FindName("BtnStartMonitor");
+        var btnStopMonitor = (Button)win.FindName("BtnStopMonitor");
+
+        // Tab 1.3: Erweitert (Variablen)
+        var listPluginVars = (ListBox)win.FindName("ListPluginVars");
+        var txtVarValue = (TextBox)win.FindName("TxtVarValue");
+        var btnVarReload = (Button)win.FindName("BtnVarReload");
+        var btnVarApply = (Button)win.FindName("BtnVarApply");
+
+        // Tab 2: Sprache & Texte
+        var cmbLanguage = (ComboBox)win.FindName("CmbLanguage");
+
+        // Tab 3: Update & Kanal
+        var rbChanStable = (RadioButton)win.FindName("RbChanStable");
+        var rbChanDev = (RadioButton)win.FindName("RbChanDev");
+        var chkAutoUpdate = (CheckBox)win.FindName("ChkAutoUpdate");
+        var chkUpdateNotify = (CheckBox)win.FindName("ChkUpdateNotify");
+        var bdUpdBanner = (Border)win.FindName("BdUpdBanner");
+        var txtUpdBannerVer = (TextBlock)win.FindName("TxtUpdBannerVer");
+        var txtUpdBannerRemote = (TextBlock)win.FindName("TxtUpdBannerRemote");
+        var txtUpdBannerStatus = (TextBlock)win.FindName("TxtUpdBannerStatus");
+        var btnCheckNow = (Button)win.FindName("BtnCheckNow");
+        var btnDlUpdate = (Button)win.FindName("BtnDlUpdate");
+        var btnRollback = (Button)win.FindName("BtnRollback");
+        var btnOpenUpdDir = (Button)win.FindName("BtnOpenUpdDir");
+
+        // Tab 4: System & Status
+        var txtLiveStatus = (TextBlock)win.FindName("TxtLiveStatus");
+        var btnReloadSettings = (Button)win.FindName("BtnReloadSettings");
+        var btnOpenGitHub = (Button)win.FindName("BtnOpenGitHub");
+        var chkDebug = (CheckBox)win.FindName("ChkDebug");
+        var btnOpenPluginDir = (Button)win.FindName("BtnOpenPluginDir");
+        var btnOpenDataDir = (Button)win.FindName("BtnOpenDataDir");
+        var btnOpenBackupsDir = (Button)win.FindName("BtnOpenBackupsDir");
+        var btnMigrate = (Button)win.FindName("BtnMigrate");
+
+        // Tab 5: Changelog
+        var listChangelog = (ListBox)win.FindName("ListChangelog");
+        var btnReloadChangelog = (Button)win.FindName("BtnReloadChangelog");
+
+        Action<string, string, string, string> styleUpdateBanner = delegate(string state, string verText, string remoteText, string statusText)
+        {
+            if (bdUpdBanner == null) return;
+            Color bg, brd, fgVer, fgRem, fgSt;
+            if (state == "ok")
+            {
+                bg = Color.FromRgb(20, 43, 32); brd = Color.FromRgb(34, 197, 94);
+                fgVer = Color.FromRgb(74, 222, 128); fgRem = Color.FromRgb(134, 239, 172); fgSt = Color.FromRgb(208, 245, 224);
+            }
+            else if (state == "outdated")
+            {
+                bg = Color.FromRgb(46, 22, 27); brd = Color.FromRgb(239, 68, 68);
+                fgVer = Color.FromRgb(248, 113, 113); fgRem = Color.FromRgb(252, 165, 165); fgSt = Color.FromRgb(254, 202, 202);
+            }
+            else
+            {
+                bg = Color.FromRgb(46, 36, 20); brd = Color.FromRgb(245, 158, 11);
+                fgVer = Color.FromRgb(252, 211, 77); fgRem = Color.FromRgb(252, 211, 77); fgSt = Color.FromRgb(253, 230, 138);
+            }
+            bdUpdBanner.Background = new SolidColorBrush(bg);
+            bdUpdBanner.BorderBrush = new SolidColorBrush(brd);
+            if (txtUpdBannerVer != null) { txtUpdBannerVer.Text = verText; txtUpdBannerVer.Foreground = new SolidColorBrush(fgVer); }
+            if (txtUpdBannerRemote != null) { txtUpdBannerRemote.Text = remoteText; txtUpdBannerRemote.Foreground = new SolidColorBrush(fgRem); }
+            if (txtUpdBannerStatus != null) { txtUpdBannerStatus.Text = statusText; txtUpdBannerStatus.Foreground = new SolidColorBrush(fgSt); }
+        };
+
+        Action refreshSensorList = delegate
+        {
+            if (listSensors == null) return;
+            listSensors.Items.Clear();
+            for (int i = 0; i < working.SavedSensors.Count; i++)
+            {
+                SensorProfile p = working.SavedSensors[i];
+                string badge = p.IsPrimary ? " [PRIMARY]" : "";
+                string idStr = p.DeviceNumber == 0 ? "Wildcard" : ("ID: " + p.DeviceNumber);
+                listSensors.Items.Add((i + 1) + ". " + p.Name + " (" + idStr + ")" + badge);
+            }
+        };
+
+        Action refreshVarsList = delegate
+        {
+            if (listPluginVars == null) return;
+            listPluginVars.Items.Clear();
+            string[] keys = new string[] { working.VarBpmName, working.VarConnectedName, working.VarZoneName, working.VarLastUpdateName, VarScriptVersion, VarUpdateChannel };
+            for (int i = 0; i < keys.Length; i++)
+                listPluginVars.Items.Add(keys[i] + " = " + GetGlobalStringRaw(keys[i]));
+        };
+
+        Action bindToUi = delegate
+        {
+            if (txtVerBadge != null) txtVerBadge.Text = "v" + ScriptVersion;
+            bool isDev = string.Equals(working.UpdateChannel, "dev", StringComparison.OrdinalIgnoreCase);
+            if (txtChanBadge != null) txtChanBadge.Text = isDev ? "DEV" : "STABLE";
+            if (bdChanBadge != null)
+            {
+                bdChanBadge.Background = new SolidColorBrush(isDev ? Color.FromRgb(58, 43, 18) : Color.FromRgb(20, 50, 34));
+                bdChanBadge.BorderBrush = new SolidColorBrush(isDev ? Color.FromRgb(180, 116, 9) : Color.FromRgb(34, 197, 94));
+            }
+            if (txtUsbIndex != null) txtUsbIndex.Text = working.UsbDeviceNumber.ToString(CultureInfo.InvariantCulture);
+            if (txtMinInterval != null) txtMinInterval.Text = working.MinUpdateIntervalMs.ToString(CultureInfo.InvariantCulture);
+            if (txtWsEvent != null) txtWsEvent.Text = working.WebSocketEventName;
+            if (chkAutoReconnect != null) chkAutoReconnect.IsChecked = working.AutoReconnect;
+            if (chkWsBroadcast != null) chkWsBroadcast.IsChecked = working.EnableWebSocketBroadcast;
+            if (txtZoneNormal != null) txtZoneNormal.Text = working.ZoneNormalMin.ToString(CultureInfo.InvariantCulture);
+            if (txtZoneElevated != null) txtZoneElevated.Text = working.ZoneElevatedMin.ToString(CultureInfo.InvariantCulture);
+            if (txtZoneHigh != null) txtZoneHigh.Text = working.ZoneHighMin.ToString(CultureInfo.InvariantCulture);
+            if (txtAlertThreshold != null) txtAlertThreshold.Text = working.AlertThresholdBpm.ToString(CultureInfo.InvariantCulture);
+            if (txtZoneCooldown != null) txtZoneCooldown.Text = working.ZoneChangeCooldownSec.ToString(CultureInfo.InvariantCulture);
+            if (txtThresholdCooldown != null) txtThresholdCooldown.Text = working.ThresholdCooldownSec.ToString(CultureInfo.InvariantCulture);
+            if (txtActionUpdated != null) txtActionUpdated.Text = working.ActionOnUpdated;
+            if (txtActionZone != null) txtActionZone.Text = working.ActionOnZoneChanged;
+            if (txtActionThreshold != null) txtActionThreshold.Text = working.ActionOnThresholdReached;
+            if (txtVarBpm != null) txtVarBpm.Text = working.VarBpmName;
+            if (txtVarConnected != null) txtVarConnected.Text = working.VarConnectedName;
+            if (txtVarZone != null) txtVarZone.Text = working.VarZoneName;
+            if (txtVarLastUpdate != null) txtVarLastUpdate.Text = working.VarLastUpdateName;
+            if (rbChanDev != null) rbChanDev.IsChecked = isDev;
+            if (rbChanStable != null) rbChanStable.IsChecked = !isDev;
+            if (chkAutoUpdate != null) chkAutoUpdate.IsChecked = working.CheckForUpdates;
+            if (chkUpdateNotify != null) chkUpdateNotify.IsChecked = working.UpdateNotifyChat;
+            if (chkDebug != null) chkDebug.IsChecked = working.DebugMode;
+
+            if (txtDllStatus != null)
+            {
+                AntManagedReflectionTransport.CheckSdkDllsPresent(ResolveLibDirectory(working.LibDirectory), out string dllInfo);
+                txtDllStatus.Text = "SDK-DLLs: " + dllInfo;
+            }
+            refreshSensorList();
+            refreshVarsList();
+        };
+
+        Action readFromUi = delegate
+        {
+            if (txtUsbIndex != null && byte.TryParse(txtUsbIndex.Text, out byte usbIdx)) working.UsbDeviceNumber = usbIdx;
+            if (txtMinInterval != null && int.TryParse(txtMinInterval.Text, out int minMs)) working.MinUpdateIntervalMs = minMs;
+            if (txtWsEvent != null) working.WebSocketEventName = txtWsEvent.Text.Trim();
+            if (chkAutoReconnect != null) working.AutoReconnect = chkAutoReconnect.IsChecked == true;
+            if (chkWsBroadcast != null) working.EnableWebSocketBroadcast = chkWsBroadcast.IsChecked == true;
+            if (txtZoneNormal != null && int.TryParse(txtZoneNormal.Text, out int zn)) working.ZoneNormalMin = zn;
+            if (txtZoneElevated != null && int.TryParse(txtZoneElevated.Text, out int ze)) working.ZoneElevatedMin = ze;
+            if (txtZoneHigh != null && int.TryParse(txtZoneHigh.Text, out int zh)) working.ZoneHighMin = zh;
+            if (txtAlertThreshold != null && int.TryParse(txtAlertThreshold.Text, out int at)) working.AlertThresholdBpm = at;
+            if (txtZoneCooldown != null && int.TryParse(txtZoneCooldown.Text, out int zc)) working.ZoneChangeCooldownSec = zc;
+            if (txtThresholdCooldown != null && int.TryParse(txtThresholdCooldown.Text, out int tc)) working.ThresholdCooldownSec = tc;
+            if (txtActionUpdated != null) working.ActionOnUpdated = txtActionUpdated.Text.Trim();
+            if (txtActionZone != null) working.ActionOnZoneChanged = txtActionZone.Text.Trim();
+            if (txtActionThreshold != null) working.ActionOnThresholdReached = txtActionThreshold.Text.Trim();
+            if (txtVarBpm != null) working.VarBpmName = txtVarBpm.Text.Trim();
+            if (txtVarConnected != null) working.VarConnectedName = txtVarConnected.Text.Trim();
+            if (txtVarZone != null) working.VarZoneName = txtVarZone.Text.Trim();
+            if (txtVarLastUpdate != null) working.VarLastUpdateName = txtVarLastUpdate.Text.Trim();
+            if (rbChanDev != null) working.UpdateChannel = rbChanDev.IsChecked == true ? "dev" : "stable";
+            if (chkAutoUpdate != null) working.CheckForUpdates = chkAutoUpdate.IsChecked == true;
+            if (chkUpdateNotify != null) working.UpdateNotifyChat = chkUpdateNotify.IsChecked == true;
+            if (chkDebug != null) working.DebugMode = chkDebug.IsChecked == true;
+            if (cmbLanguage != null && cmbLanguage.SelectedItem is ComboBoxItem cbi && cbi.Tag != null)
+                working.Language = cbi.Tag.ToString();
+        };
+
+        Action<int> selectMainTab = delegate(int idx)
+        {
+            for (int i = 0; i < tabPanels.Length; i++)
+            {
+                if (tabPanels[i] != null) tabPanels[i].Visibility = (i == idx) ? Visibility.Visible : Visibility.Collapsed;
+                if (navBtns[i] != null) navBtns[i].BorderThickness = (i == idx) ? new Thickness(0, 0, 0, 2) : new Thickness(0);
+            }
+        };
+
+        Action<int> selectSubTab = delegate(int idx)
+        {
+            for (int i = 0; i < tab1SubPanels.Length; i++)
+                if (tab1SubPanels[i] != null) tab1SubPanels[i].Visibility = (i == idx) ? Visibility.Visible : Visibility.Collapsed;
+        };
+
+        for (int i = 0; i < navBtns.Length; i++)
+        {
+            int capture = i;
+            if (navBtns[i] != null) navBtns[i].Click += delegate { selectMainTab(capture); };
+        }
+        for (int i = 0; i < tab1SubBtns.Length; i++)
+        {
+            int capture = i;
+            if (tab1SubBtns[i] != null) tab1SubBtns[i].Click += delegate { selectSubTab(capture); };
+        }
+
+        // Sensor Management Buttons
+        if (btnAddSensor != null) btnAddSensor.Click += delegate
+        {
+            string sName = txtNewSensorName != null ? txtNewSensorName.Text.Trim() : "";
+            if (string.IsNullOrEmpty(sName)) sName = "Sensor " + (working.SavedSensors.Count + 1);
+            ushort sId = 0;
+            if (txtNewSensorId != null) ushort.TryParse(txtNewSensorId.Text.Trim(), out sId);
+            working.SavedSensors.Add(new SensorProfile
+            {
+                Name = sName,
+                Slug = SanitizeSlug(sName),
+                DeviceNumber = sId,
+                TransmissionType = 0,
+                AutoConnect = true,
+                IsPrimary = working.SavedSensors.Count == 0
+            });
+            refreshSensorList();
+        };
+
+        if (btnPrimarySensor != null) btnPrimarySensor.Click += delegate
+        {
+            int idx = listSensors != null ? listSensors.SelectedIndex : -1;
+            if (idx < 0 || idx >= working.SavedSensors.Count) return;
+            for (int i = 0; i < working.SavedSensors.Count; i++) working.SavedSensors[i].IsPrimary = (i == idx);
+            refreshSensorList();
+        };
+
+        if (btnDelSensor != null) btnDelSensor.Click += delegate
+        {
+            int idx = listSensors != null ? listSensors.SelectedIndex : -1;
+            if (idx < 0 || idx >= working.SavedSensors.Count) return;
+            working.SavedSensors.RemoveAt(idx);
+            if (working.SavedSensors.Count > 0) working.SavedSensors[0].IsPrimary = true;
+            refreshSensorList();
+        };
+
+        if (btnConnSensor != null) btnConnSensor.Click += delegate
+        {
+            int idx = listSensors != null ? listSensors.SelectedIndex : -1;
+            if (idx < 0 || idx >= working.SavedSensors.Count) return;
+            if (SharedManager != null) SharedManager.ConnectSensor(working.SavedSensors[idx].DeviceNumber);
+        };
+
+        if (btnDiscSensor != null) btnDiscSensor.Click += delegate
+        {
+            int idx = listSensors != null ? listSensors.SelectedIndex : -1;
+            if (idx < 0 || idx >= working.SavedSensors.Count) return;
+            if (SharedManager != null) SharedManager.DisconnectSensor(working.SavedSensors[idx].DeviceNumber);
+        };
+
+        if (btnScanSensor != null) btnScanSensor.Click += delegate
+        {
+            if (SharedManager != null && SharedManager.IsRunning)
+            {
+                if (SharedManager.IsScanning) SharedManager.StopScan();
+                else SharedManager.StartScan();
+            }
+            else
+            {
+                MessageBox.Show(win, "Bitte zuerst den ANT+ Monitor starten (Tab Live-Simulator oder Action Start Monitor).", "Hinweis", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+        };
+
+        if (btnSaveAntKey != null) btnSaveAntKey.Click += delegate
+        {
+            string rawKey = pwdAntKey != null ? pwdAntKey.Password.Trim() : "";
+            if (!TryParseAntNetworkKeyHex(rawKey, out byte[] _))
+            {
+                MessageBox.Show(win, "Ungültiges Hex-Format. Bitte 8 Bytes (16 Hex-Zeichen, z. B. XX-XX-XX-XX-XX-XX-XX-XX) eingeben.", "ANT+ Network Key", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            if (SaveSecretFile(AntNetworkKeyFileName, rawKey))
+                MessageBox.Show(win, "ANT+ Network Key wurde sicher (DPAPI-verschlüsselt) gespeichert.", "Gespeichert", MessageBoxButton.OK, MessageBoxImage.Information);
+            else
+                MessageBox.Show(win, "Fehler beim verschlüsselten Speichern (DPAPI nicht verfügbar).", "Fehler", MessageBoxButton.OK, MessageBoxImage.Error);
+        };
+
+        // Simulator & Monitor Buttons
+        if (sldSimBpm != null) sldSimBpm.ValueChanged += delegate
+        {
+            if (txtSimBpmVal != null) txtSimBpmVal.Text = ((int)sldSimBpm.Value) + " BPM";
+        };
+        if (btnSimSend != null) btnSimSend.Click += delegate
+        {
+            int bpm = sldSimBpm != null ? (int)sldSimBpm.Value : 98;
+            readFromUi();
+            EnsureBridge();
+            SharedBridge.ProcessSample(new HeartRateSample
+            {
+                DeviceNumber = 42819,
+                SensorName = working.SavedSensors.Count > 0 ? working.SavedSensors[0].Name : "Haupt-Sensor",
+                SensorSlug = working.SavedSensors.Count > 0 ? working.SavedSensors[0].Slug : "primary",
+                IsPrimary = true,
+                Bpm = bpm,
+                Connected = true,
+                TimestampUtc = GetUtcNow()
+            }, working);
+            refreshVarsList();
+        };
+        if (btnStartMonitor != null) btnStartMonitor.Click += delegate { StartMonitor(); };
+        if (btnStopMonitor != null) btnStopMonitor.Click += delegate { StopMonitor(); };
+
+        // Variables Editor
+        if (btnVarReload != null) btnVarReload.Click += delegate { refreshVarsList(); };
+        if (btnVarApply != null) btnVarApply.Click += delegate
+        {
+            if (listPluginVars == null || listPluginVars.SelectedItem == null || txtVarValue == null) return;
+            string line = listPluginVars.SelectedItem.ToString();
+            int eq = line.IndexOf(" = ", StringComparison.Ordinal);
+            if (eq > 0)
+            {
+                string key = line.Substring(0, eq);
+                SetVar(key, txtVarValue.Text);
+                refreshVarsList();
+            }
+        };
+
+        // Async Update Check
+        Action<string> runAsyncCheck = delegate(string chan)
+        {
+            int seq = Interlocked.Increment(ref checkSeq);
+            styleUpdateBanner("unknown", "v" + ScriptVersion + " (" + chan.ToUpperInvariant() + ")", "Remote-Version: wird geprüft...", "Prüfe GitHub...");
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                UpdateCheckResult res = QueryUpdateInfo(chan);
+                if (isWindowClosed || seq != checkSeq) return;
+                try
+                {
+                    win.Dispatcher.Invoke(delegate
+                    {
+                        if (isWindowClosed) return;
+                        if (!res.Success)
+                            styleUpdateBanner("unknown", "v" + ScriptVersion, "Remote-Version: unbekannt", "Fehler: " + res.ErrorMessage);
+                        else if (res.UpdateAvailable)
+                            styleUpdateBanner("outdated", "v" + ScriptVersion, "Remote-Version: " + res.DisplayVersion, "Update verfügbar!");
+                        else
+                            styleUpdateBanner("ok", "v" + ScriptVersion, "Remote-Version: " + res.DisplayVersion, "Aktuell — keine Aktion erforderlich.");
+                    });
+                }
+                catch { }
+            });
+        };
+
+        if (btnCheckNow != null) btnCheckNow.Click += delegate
+        {
+            string chan = (rbChanDev != null && rbChanDev.IsChecked == true) ? "dev" : "stable";
+            runAsyncCheck(chan);
+        };
+        if (rbChanDev != null) rbChanDev.Checked += delegate { runAsyncCheck("dev"); };
+        if (rbChanStable != null) rbChanStable.Checked += delegate { runAsyncCheck("stable"); };
+
+        Action<string, bool> runAsyncDownload = delegate(string chan, bool allowDowngrade)
+        {
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                UpdateDownloadResult dl = ExecuteUpdateDownload(true, false, chan, allowDowngrade);
+                if (isWindowClosed) return;
+                try
+                {
+                    win.Dispatcher.Invoke(delegate
+                    {
+                        if (isWindowClosed) return;
+                        if (!dl.Success)
+                        {
+                            MessageBox.Show(win, "Download fehlgeschlagen: " + dl.ErrorMessage, "Update", MessageBoxButton.OK, MessageBoxImage.Error);
+                            return;
+                        }
+                        readFromUi();
+                        SaveSettings(working);
+                        MessageBox.Show(win, "Update gespeichert & kopiert!\nStreamer.bot: Import → Strg+V → Overwrite Existing → Import.\nDas Fenster schließt jetzt automatisch.", "Update bereit", MessageBoxButton.OK, MessageBoxImage.Information);
+                        win.Close();
+                    });
+                }
+                catch { }
+            });
+        };
+
+        if (btnDlUpdate != null) btnDlUpdate.Click += delegate { runAsyncDownload((rbChanDev != null && rbChanDev.IsChecked == true) ? "dev" : "stable", false); };
+        if (btnRollback != null) btnRollback.Click += delegate { runAsyncDownload("stable", true); };
+        if (btnOpenUpdDir != null) btnOpenUpdDir.Click += delegate { OpenFolderInExplorer(GetUpdateOutputDirectory()); };
+
+        // System & Folders
+        if (btnReloadSettings != null) btnReloadSettings.Click += delegate { working = LoadSettings(true).Clone(); bindToUi(); };
+        if (btnOpenGitHub != null) btnOpenGitHub.Click += delegate { try { Process.Start(new ProcessStartInfo(GitHubRepoUrl) { UseShellExecute = true }); } catch { } };
+        if (btnOpenPluginDir != null) btnOpenPluginDir.Click += delegate { OpenFolderInExplorer(GetPluginRootDirectory()); };
+        if (btnOpenDataDir != null) btnOpenDataDir.Click += delegate { OpenFolderInExplorer(GetDataDirectory()); };
+        if (btnOpenBackupsDir != null) btnOpenBackupsDir.Click += delegate { OpenFolderInExplorer(GetSettingsBackupsDirectory()); };
+        if (btnMigrate != null) btnMigrate.Click += delegate
+        {
+            if (HasLegacySettings()) { ApplyLegacySettingsTo(working); SaveSettings(working); bindToUi(); }
+            MessageBox.Show(win, "Legacy-Prüfung abgeschlossen.", "Migration", MessageBoxButton.OK, MessageBoxImage.Information);
+        };
+
+        // Changelog
+        if (btnReloadChangelog != null) btnReloadChangelog.Click += delegate
+        {
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string json = HttpGetBounded(GitHubDevCommitsListUrl, "api.github.com", "application/vnd.github+json", UpdateCheckTimeoutMs, MaxReleaseJsonBytes);
+                if (isWindowClosed || string.IsNullOrEmpty(json)) return;
+                try
+                {
+                    JArray arr = JArray.Parse(json);
+                    var lines = new List<string>();
+                    for (int i = 0; i < arr.Count; i++)
+                    {
+                        string sha = arr[i]["sha"] != null ? arr[i]["sha"].ToString().Substring(0, 7) : "-------";
+                        string msg = arr[i]["commit"] != null && arr[i]["commit"]["message"] != null ? arr[i]["commit"]["message"].ToString().Split('\n')[0] : "";
+                        lines.Add("[" + sha + "] " + msg);
+                    }
+                    win.Dispatcher.Invoke(delegate
+                    {
+                        if (listChangelog == null) return;
+                        listChangelog.Items.Clear();
+                        for (int i = 0; i < lines.Count; i++) listChangelog.Items.Add(lines[i]);
+                    });
+                }
+                catch { }
+            });
+        };
+
+        // Footer Buttons
+        if (btnDefaults != null) btnDefaults.Click += delegate
+        {
+            working = PluginSettings.CreateDefaults();
+            SaveSettings(working);
+            lastKnownSettingsWriteUtc = HasSettingsFile() ? File.GetLastWriteTimeUtc(GetSettingsFilePath()) : DateTime.MinValue;
+            bindToUi();
+        };
+        if (btnCancel != null) btnCancel.Click += delegate { win.Close(); };
+        if (btnSave != null) btnSave.Click += delegate
+        {
+            readFromUi();
+            if (SaveSettings(working))
+            {
+                lastKnownSettingsWriteUtc = HasSettingsFile() ? File.GetLastWriteTimeUtc(GetSettingsFilePath()) : DateTime.MinValue;
+                if (txtFooterStatus != null) txtFooterStatus.Text = "Gespeichert • settings.json";
+            }
+        };
+
+        // 1s Live Refresh Timer
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        timer.Tick += delegate
+        {
+            if (isWindowClosed) return;
+            try
+            {
+                if (HasSettingsFile())
+                {
+                    DateTime curWrite = File.GetLastWriteTimeUtc(GetSettingsFilePath());
+                    if (curWrite != lastKnownSettingsWriteUtc)
+                    {
+                        lastKnownSettingsWriteUtc = curWrite;
+                        working = LoadSettings(true).Clone();
+                        bindToUi();
+                    }
+                }
+                if (txtLiveStatus != null)
+                {
+                    string running = (SharedManager != null && SharedManager.IsRunning) ? "AKTIV" : "GESTOPPT";
+                    string bpmNow = GetGlobalStringRaw(working.VarBpmName);
+                    string zoneNow = GetGlobalStringRaw(working.VarZoneName);
+                    txtLiveStatus.Text = "Monitor: " + running + " | Primary BPM: " + (string.IsNullOrEmpty(bpmNow) ? "--" : bpmNow) + " | Zone: " + (string.IsNullOrEmpty(zoneNow) ? "--" : zoneNow);
+                }
+            }
+            catch { }
+        };
+        timer.Start();
+
+        win.Closed += delegate
+        {
+            isWindowClosed = true;
+            timer.Stop();
+            lock (GuiLock) { ActiveGuiWindow = null; }
+            Dispatcher.CurrentDispatcher.InvokeShutdown();
+        };
+
+        bindToUi();
+        selectMainTab(0);
+        selectSubTab(0);
+        runAsyncCheck(working.UpdateChannel);
+        win.Show();
+        Dispatcher.Run();
+    }
+
+    private static ImageSource CreatePluginWindowIcon()
+    {
+        var visual = new DrawingVisual();
+        using (DrawingContext dc = visual.RenderOpen())
+        {
+            var bg = new SolidColorBrush(Color.FromRgb(145, 70, 255));
+            bg.Freeze();
+            dc.DrawRoundedRectangle(bg, null, new Rect(2, 2, 28, 28), 6, 6);
+            var pen = new Pen(Brushes.White, 2.2);
+            dc.DrawEllipse(Brushes.White, pen, new Point(16, 16), 5, 5);
+        }
+        var bmp = new RenderTargetBitmap(32, 32, 96, 96, PixelFormats.Pbgra32);
+        bmp.Render(visual);
+        bmp.Freeze();
+        return bmp;
+    }
+
+    private static string BuildSettingsXaml()
+    {
+        return @"<Window xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation""
+        xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml""
+        Title=""Heart Rate Settings"" Width=""980"" Height=""680"" MinWidth=""820"" MinHeight=""560""
+        Background=""#1C1C23"" Foreground=""#F0F0F8"" FontFamily=""Segoe UI"" WindowStartupLocation=""CenterScreen"">
+  <Window.Resources>
+    <SolidColorBrush x:Key=""BgWindow"" Color=""#1C1C23""/>
+    <SolidColorBrush x:Key=""BgHeader"" Color=""#16161C""/>
+    <SolidColorBrush x:Key=""BgNav"" Color=""#191920""/>
+    <SolidColorBrush x:Key=""BgCard"" Color=""#23232D""/>
+    <SolidColorBrush x:Key=""BgInput"" Color=""#17171E""/>
+    <SolidColorBrush x:Key=""BorderSubtle"" Color=""#323242""/>
+    <SolidColorBrush x:Key=""Accent"" Color=""#9146FF""/>
+    <Style x:Key=""CardStyle"" TargetType=""Border"">
+      <Setter Property=""Background"" Value=""{StaticResource BgCard}""/>
+      <Setter Property=""BorderBrush"" Value=""{StaticResource BorderSubtle}""/>
+      <Setter Property=""BorderThickness"" Value=""1""/>
+      <Setter Property=""CornerRadius"" Value=""8""/>
+      <Setter Property=""Padding"" Value=""14""/>
+    </Style>
+    <Style x:Key=""DarkTextBox"" TargetType=""TextBox"">
+      <Setter Property=""Background"" Value=""{StaticResource BgInput}""/>
+      <Setter Property=""Foreground"" Value=""#F0F0F8""/>
+      <Setter Property=""BorderBrush"" Value=""#3A3A4C""/>
+      <Setter Property=""BorderThickness"" Value=""1""/>
+      <Setter Property=""Padding"" Value=""8,5""/>
+    </Style>
+    <Style x:Key=""DarkPasswordBox"" TargetType=""PasswordBox"">
+      <Setter Property=""Background"" Value=""{StaticResource BgInput}""/>
+      <Setter Property=""Foreground"" Value=""#F0F0F8""/>
+      <Setter Property=""BorderBrush"" Value=""#3A3A4C""/>
+      <Setter Property=""BorderThickness"" Value=""1""/>
+      <Setter Property=""Padding"" Value=""8,5""/>
+    </Style>
+    <Style x:Key=""DarkButton"" TargetType=""Button"">
+      <Setter Property=""Background"" Value=""#272733""/>
+      <Setter Property=""BorderBrush"" Value=""#3C3C4E""/>
+      <Setter Property=""Foreground"" Value=""#E8E8F4""/>
+      <Setter Property=""Padding"" Value=""14,7""/>
+      <Setter Property=""FontSize"" Value=""12.5""/>
+      <Setter Property=""Cursor"" Value=""Hand""/>
+    </Style>
+    <Style x:Key=""PrimaryButton"" TargetType=""Button"" BasedOn=""{StaticResource DarkButton}"">
+      <Setter Property=""Background"" Value=""#9146FF""/>
+      <Setter Property=""BorderBrush"" Value=""#A970FF""/>
+      <Setter Property=""Foreground"" Value=""#FFFFFF""/>
+    </Style>
+    <Style x:Key=""GreenButton"" TargetType=""Button"" BasedOn=""{StaticResource DarkButton}"">
+      <Setter Property=""Background"" Value=""#143222""/>
+      <Setter Property=""BorderBrush"" Value=""#22C55E""/>
+      <Setter Property=""Foreground"" Value=""#86EFAC""/>
+    </Style>
+    <Style x:Key=""AmberButton"" TargetType=""Button"" BasedOn=""{StaticResource DarkButton}"">
+      <Setter Property=""Background"" Value=""#2E2414""/>
+      <Setter Property=""BorderBrush"" Value=""#F59E0B""/>
+      <Setter Property=""Foreground"" Value=""#FCD34D""/>
+    </Style>
+    <Style x:Key=""DangerButton"" TargetType=""Button"" BasedOn=""{StaticResource DarkButton}"">
+      <Setter Property=""Background"" Value=""#331A1D""/>
+      <Setter Property=""BorderBrush"" Value=""#EF4444""/>
+      <Setter Property=""Foreground"" Value=""#FCA5A5""/>
+    </Style>
+    <Style x:Key=""NavButton"" TargetType=""Button"">
+      <Setter Property=""Background"" Value=""Transparent""/>
+      <Setter Property=""Foreground"" Value=""#C8C8DA""/>
+      <Setter Property=""BorderBrush"" Value=""#9146FF""/>
+      <Setter Property=""BorderThickness"" Value=""0""/>
+      <Setter Property=""Padding"" Value=""14,10""/>
+      <Setter Property=""Cursor"" Value=""Hand""/>
+    </Style>
+    <Style TargetType=""ScrollBar"">
+      <Setter Property=""Template"">
+        <Setter.Value>
+          <ControlTemplate TargetType=""ScrollBar"">
+            <Grid Background=""#191920""/>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key=""DarkComboBox"" TargetType=""ComboBox"">
+      <Setter Property=""MinHeight"" Value=""32""/>
+      <Setter Property=""Background"" Value=""{StaticResource BgInput}""/>
+      <Setter Property=""Foreground"" Value=""#F0F0F8""/>
+      <Setter Property=""Template"">
+        <Setter.Value>
+          <ControlTemplate TargetType=""ComboBox"">
+            <Grid MinHeight=""32"">
+              <ToggleButton Background=""{StaticResource BgInput}"" BorderBrush=""#3A3A4C""/>
+              <ContentPresenter Margin=""10,4,26,4"" VerticalAlignment=""Center""/>
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key=""DarkCheckBox"" TargetType=""CheckBox"">
+      <Setter Property=""Foreground"" Value=""#F0F0F8""/>
+      <Setter Property=""Template"">
+        <Setter.Value>
+          <ControlTemplate TargetType=""CheckBox"">
+            <StackPanel Orientation=""Horizontal"">
+              <Border Width=""16"" Height=""16"" CornerRadius=""3"" Background=""#17171E"" BorderBrush=""#3A3A4C"" BorderThickness=""1"" Margin=""0,0,8,0""/>
+              <ContentPresenter VerticalAlignment=""Center""/>
+            </StackPanel>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key=""DarkRadio"" TargetType=""RadioButton"">
+      <Setter Property=""Foreground"" Value=""#F0F0F8""/>
+      <Setter Property=""Template"">
+        <Setter.Value>
+          <ControlTemplate TargetType=""RadioButton"">
+            <StackPanel Orientation=""Horizontal"">
+              <Border Width=""16"" Height=""16"" CornerRadius=""8"" Background=""#17171E"" BorderBrush=""#3A3A4C"" BorderThickness=""1"" Margin=""0,0,8,0""/>
+              <ContentPresenter VerticalAlignment=""Center""/>
+            </StackPanel>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+  <DockPanel LastChildFill=""True"">
+    <!-- Header -->
+    <Border DockPanel.Dock=""Top"" Background=""{StaticResource BgHeader}"" BorderBrush=""{StaticResource BorderSubtle}"" BorderThickness=""0,0,0,1"" Padding=""16,12"">
+      <StackPanel Orientation=""Horizontal"" VerticalAlignment=""Center"">
+        <TextBlock Text=""Heart Rate Settings"" FontSize=""15"" FontWeight=""Bold"" Foreground=""#F5F5FF"" VerticalAlignment=""Center""/>
+        <Border Background=""#2E2248"" BorderBrush=""#6B3FA0"" BorderThickness=""1"" CornerRadius=""10"" Padding=""8,2"" Margin=""10,0,0,0"">
+          <TextBlock x:Name=""TxtVerBadge"" Text=""v1.0.0-dev"" Foreground=""#C49BFF"" FontSize=""11"" FontWeight=""SemiBold""/>
+        </Border>
+        <Border x:Name=""BdChanBadge"" Background=""#3A2B12"" BorderBrush=""#B47409"" BorderThickness=""1"" CornerRadius=""10"" Padding=""8,2"" Margin=""6,0,0,0"">
+          <TextBlock x:Name=""TxtChanBadge"" Text=""DEV"" Foreground=""#FBBF24"" FontSize=""11"" FontWeight=""Bold""/>
+        </Border>
+      </StackPanel>
+    </Border>
+    <!-- Horizontal Top Navigation -->
+    <Border DockPanel.Dock=""Top"" Background=""{StaticResource BgNav}"" BorderBrush=""{StaticResource BorderSubtle}"" BorderThickness=""0,0,0,1"" Padding=""12,0"">
+      <StackPanel Orientation=""Horizontal"">
+        <Button x:Name=""NavBtn0"" Content=""1. Sensor &amp; Zonen"" Style=""{StaticResource NavButton}""/>
+        <Button x:Name=""NavBtn1"" Content=""2. Sprache &amp; Texte"" Style=""{StaticResource NavButton}""/>
+        <Button x:Name=""NavBtn2"" Content=""3. Update &amp; Kanal"" Style=""{StaticResource NavButton}""/>
+        <Button x:Name=""NavBtn3"" Content=""4. System &amp; Status"" Style=""{StaticResource NavButton}""/>
+        <Button x:Name=""NavBtn4"" Content=""5. Changelog"" Style=""{StaticResource NavButton}""/>
+      </StackPanel>
+    </Border>
+    <!-- Footer -->
+    <Border DockPanel.Dock=""Bottom"" Background=""{StaticResource BgHeader}"" BorderBrush=""{StaticResource BorderSubtle}"" BorderThickness=""0,1,0,0"" Padding=""16,10"">
+      <DockPanel LastChildFill=""False"">
+        <StackPanel DockPanel.Dock=""Left"" Orientation=""Horizontal"" VerticalAlignment=""Center"">
+          <Ellipse Width=""8"" Height=""8"" Fill=""#22C55E"" Margin=""0,0,8,0""/>
+          <TextBlock x:Name=""TxtFooterStatus"" Text=""Bereit • settings.json"" Foreground=""#9A9AB0"" FontSize=""12""/>
+        </StackPanel>
+        <StackPanel DockPanel.Dock=""Right"" Orientation=""Horizontal"">
+          <Button x:Name=""BtnDefaults"" Content=""Standardwerte"" Style=""{StaticResource DarkButton}"" Margin=""0,0,8,0""/>
+          <Button x:Name=""BtnCancel"" Content=""Abbrechen"" Style=""{StaticResource DarkButton}"" Margin=""0,0,8,0""/>
+          <Button x:Name=""BtnSave"" Content=""Speichern"" Style=""{StaticResource PrimaryButton}""/>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+    <!-- Main Content -->
+    <Grid Margin=""16"">
+      <!-- TAB 1: Sensor & Zonen -->
+      <Grid x:Name=""TabPanel0"">
+        <Grid.RowDefinitions>
+          <RowDefinition Height=""Auto""/>
+          <RowDefinition Height=""12""/>
+          <RowDefinition Height=""*""/>
+        </Grid.RowDefinitions>
+        <WrapPanel Grid.Row=""0"">
+          <Button x:Name=""Tab1SubBtn0"" Content=""Sensoren &amp; ANT+"" Style=""{StaticResource DarkButton}"" Margin=""0,0,8,0""/>
+          <Button x:Name=""Tab1SubBtn1"" Content=""Zonen &amp; Alerts"" Style=""{StaticResource DarkButton}"" Margin=""0,0,8,0""/>
+          <Button x:Name=""Tab1SubBtn2"" Content=""Live-Simulator"" Style=""{StaticResource DarkButton}"" Margin=""0,0,8,0""/>
+          <Button x:Name=""Tab1SubBtn3"" Content=""Erweitert (Variablen)"" Style=""{StaticResource DarkButton}""/>
+        </WrapPanel>
+        <!-- Sub-Tab 1.0: Sensoren & ANT+ -->
+        <ScrollViewer x:Name=""Tab1SubPanel0"" Grid.Row=""2"" VerticalScrollBarVisibility=""Auto"">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width=""*""/>
+              <ColumnDefinition Width=""14""/>
+              <ColumnDefinition Width=""*""/>
+            </Grid.ColumnDefinitions>
+            <Border Grid.Column=""0"" Style=""{StaticResource CardStyle}"">
+              <StackPanel>
+                <TextBlock Text=""GESPEICHERTE ANT+ SENSOREN (BIS ZU 8)"" FontWeight=""Bold"" Foreground=""#C49BFF"" Margin=""0,0,0,8""/>
+                <ListBox x:Name=""ListSensors"" Height=""170"" Background=""#17171E"" Foreground=""#F0F0F8"" BorderBrush=""#3A3A4C"" Margin=""0,0,0,8""/>
+                <WrapPanel Margin=""0,0,0,8"">
+                  <Button x:Name=""BtnScanSensor"" Content=""+ Scannen"" Style=""{StaticResource PrimaryButton}"" Margin=""0,0,6,6""/>
+                  <Button x:Name=""BtnConnSensor"" Content=""Verbinden"" Style=""{StaticResource GreenButton}"" Margin=""0,0,6,6""/>
+                  <Button x:Name=""BtnDiscSensor"" Content=""Trennen"" Style=""{StaticResource DarkButton}"" Margin=""0,0,6,6""/>
+                  <Button x:Name=""BtnPrimarySensor"" Content=""Primary"" Style=""{StaticResource AmberButton}"" Margin=""0,0,6,6""/>
+                  <Button x:Name=""BtnDelSensor"" Content=""Löschen"" Style=""{StaticResource DangerButton}"" Margin=""0,0,0,6""/>
+                </WrapPanel>
+                <TextBlock Text=""Neuen Sensor manuell anlegen (Name / ANT+ ID):"" Foreground=""#9A9AB0"" FontSize=""11.5"" Margin=""0,4,0,4""/>
+                <StackPanel Orientation=""Horizontal"">
+                  <TextBox x:Name=""TxtNewSensorName"" Width=""150"" Style=""{StaticResource DarkTextBox}"" Margin=""0,0,6,0""/>
+                  <TextBox x:Name=""TxtNewSensorId"" Width=""90"" Style=""{StaticResource DarkTextBox}"" Margin=""0,0,6,0""/>
+                  <Button x:Name=""BtnAddSensor"" Content=""Hinzufügen"" Style=""{StaticResource DarkButton}""/>
+                </StackPanel>
+              </StackPanel>
+            </Border>
+            <Border Grid.Column=""2"" Style=""{StaticResource CardStyle}"">
+              <StackPanel>
+                <TextBlock Text=""ANT+ STICK, NETWORK KEY &amp; BRIDGE"" FontWeight=""Bold"" Foreground=""#C49BFF"" Margin=""0,0,0,8""/>
+                <TextBlock x:Name=""TxtDllStatus"" Text=""SDK-DLLs: prüfe..."" Foreground=""#9A9AB0"" FontSize=""11.5"" Margin=""0,0,0,8""/>
+                <TextBlock Text=""USB-Stick Index:"" Foreground=""#9A9AB0"" FontSize=""11.5""/>
+                <TextBox x:Name=""TxtUsbIndex"" Style=""{StaticResource DarkTextBox}"" Margin=""0,2,0,8""/>
+                <TextBlock Text=""Min. Update-Intervall (ms):"" Foreground=""#9A9AB0"" FontSize=""11.5""/>
+                <TextBox x:Name=""TxtMinInterval"" Style=""{StaticResource DarkTextBox}"" Margin=""0,2,0,8""/>
+                <TextBlock Text=""WebSocket Event-Name:"" Foreground=""#9A9AB0"" FontSize=""11.5""/>
+                <TextBox x:Name=""TxtWsEvent"" Style=""{StaticResource DarkTextBox}"" Margin=""0,2,0,8""/>
+                <CheckBox x:Name=""ChkAutoReconnect"" Content=""Auto-Reconnect bei Verbindungsverlust"" Style=""{StaticResource DarkCheckBox}"" Margin=""0,4,0,4""/>
+                <CheckBox x:Name=""ChkWsBroadcast"" Content=""WebSocket-Broadcast aktivieren"" Style=""{StaticResource DarkCheckBox}"" Margin=""0,4,0,10""/>
+                <TextBlock Text=""ANT+ Network Key (Hex, lokal DPAPI-verschlüsselt):"" Foreground=""#9A9AB0"" FontSize=""11.5""/>
+                <StackPanel Orientation=""Horizontal"" Margin=""0,4,0,0"">
+                  <PasswordBox x:Name=""PwdAntKey"" Width=""220"" Style=""{StaticResource DarkPasswordBox}"" Margin=""0,0,8,0""/>
+                  <Button x:Name=""BtnSaveAntKey"" Content=""Key speichern"" Style=""{StaticResource GreenButton}""/>
+                </StackPanel>
+              </StackPanel>
+            </Border>
+          </Grid>
+        </ScrollViewer>
+        <!-- Sub-Tab 1.1: Zonen & Alerts -->
+        <ScrollViewer x:Name=""Tab1SubPanel1"" Grid.Row=""2"" Visibility=""Collapsed"" VerticalScrollBarVisibility=""Auto"">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width=""*""/>
+              <ColumnDefinition Width=""14""/>
+              <ColumnDefinition Width=""*""/>
+            </Grid.ColumnDefinitions>
+            <Border Grid.Column=""0"" Style=""{StaticResource CardStyle}"">
+              <StackPanel>
+                <TextBlock Text=""HERZFREQUENZZONEN &amp; COOLDOWNS"" FontWeight=""Bold"" Foreground=""#C49BFF"" Margin=""0,0,0,8""/>
+                <TextBlock Text=""Normal ab (BPM):"" Foreground=""#9A9AB0""/><TextBox x:Name=""TxtZoneNormal"" Style=""{StaticResource DarkTextBox}"" Margin=""0,2,0,6""/>
+                <TextBlock Text=""Elevated ab (BPM):"" Foreground=""#9A9AB0""/><TextBox x:Name=""TxtZoneElevated"" Style=""{StaticResource DarkTextBox}"" Margin=""0,2,0,6""/>
+                <TextBlock Text=""High ab (BPM):"" Foreground=""#9A9AB0""/><TextBox x:Name=""TxtZoneHigh"" Style=""{StaticResource DarkTextBox}"" Margin=""0,2,0,6""/>
+                <TextBlock Text=""Alert-Schwellenwert (BPM):"" Foreground=""#9A9AB0""/><TextBox x:Name=""TxtAlertThreshold"" Style=""{StaticResource DarkTextBox}"" Margin=""0,2,0,6""/>
+                <TextBlock Text=""Zonen-Cooldown (Sekunden):"" Foreground=""#9A9AB0""/><TextBox x:Name=""TxtZoneCooldown"" Style=""{StaticResource DarkTextBox}"" Margin=""0,2,0,6""/>
+                <TextBlock Text=""Threshold-Cooldown (Sekunden):"" Foreground=""#9A9AB0""/><TextBox x:Name=""TxtThresholdCooldown"" Style=""{StaticResource DarkTextBox}""/>
+              </StackPanel>
+            </Border>
+            <Border Grid.Column=""2"" Style=""{StaticResource CardStyle}"">
+              <StackPanel>
+                <TextBlock Text=""FOLGE-ACTIONS &amp; GLOBAL-VARIABLEN"" FontWeight=""Bold"" Foreground=""#C49BFF"" Margin=""0,0,0,8""/>
+                <TextBlock Text=""Action OnHeartRateUpdated:"" Foreground=""#9A9AB0""/><TextBox x:Name=""TxtActionUpdated"" Style=""{StaticResource DarkTextBox}"" Margin=""0,2,0,6""/>
+                <TextBlock Text=""Action OnHeartRateZoneChanged:"" Foreground=""#9A9AB0""/><TextBox x:Name=""TxtActionZone"" Style=""{StaticResource DarkTextBox}"" Margin=""0,2,0,6""/>
+                <TextBlock Text=""Action OnHeartRateThresholdReached:"" Foreground=""#9A9AB0""/><TextBox x:Name=""TxtActionThreshold"" Style=""{StaticResource DarkTextBox}"" Margin=""0,2,0,8""/>
+                <TextBlock Text=""GlobalVar BPM:"" Foreground=""#9A9AB0""/><TextBox x:Name=""TxtVarBpm"" Style=""{StaticResource DarkTextBox}"" Margin=""0,2,0,4""/>
+                <TextBlock Text=""GlobalVar Connected:"" Foreground=""#9A9AB0""/><TextBox x:Name=""TxtVarConnected"" Style=""{StaticResource DarkTextBox}"" Margin=""0,2,0,4""/>
+                <TextBlock Text=""GlobalVar Zone:"" Foreground=""#9A9AB0""/><TextBox x:Name=""TxtVarZone"" Style=""{StaticResource DarkTextBox}"" Margin=""0,2,0,4""/>
+                <TextBlock Text=""GlobalVar LastUpdate:"" Foreground=""#9A9AB0""/><TextBox x:Name=""TxtVarLastUpdate"" Style=""{StaticResource DarkTextBox}""/>
+              </StackPanel>
+            </Border>
+          </Grid>
+        </ScrollViewer>
+        <!-- Sub-Tab 1.2: Live-Simulator -->
+        <Border x:Name=""Tab1SubPanel2"" Grid.Row=""2"" Visibility=""Collapsed"" Style=""{StaticResource CardStyle}"">
+          <StackPanel>
+            <TextBlock Text=""LIVE-SIMULATOR &amp; MONITOR-STEUERUNG"" FontWeight=""Bold"" Foreground=""#C49BFF"" Margin=""0,0,0,12""/>
+            <StackPanel Orientation=""Horizontal"" Margin=""0,0,0,12"">
+              <Button x:Name=""BtnStartMonitor"" Content=""ANT+ Monitor starten"" Style=""{StaticResource GreenButton}"" Margin=""0,0,8,0""/>
+              <Button x:Name=""BtnStopMonitor"" Content=""ANT+ Monitor stoppen"" Style=""{StaticResource DangerButton}""/>
+            </StackPanel>
+            <TextBlock x:Name=""TxtSimBpmVal"" Text=""98 BPM"" FontSize=""22"" FontWeight=""Bold"" Margin=""0,0,0,6""/>
+            <Slider x:Name=""SldSimBpm"" Minimum=""45"" Maximum=""195"" Value=""98"" Width=""360"" HorizontalAlignment=""Left"" Margin=""0,0,0,12""/>
+            <Button x:Name=""BtnSimSend"" Content=""Test-BPM an Streamer.bot &amp; Overlay senden"" Style=""{StaticResource PrimaryButton}"" HorizontalAlignment=""Left""/>
+          </StackPanel>
+        </Border>
+        <!-- Sub-Tab 1.3: Erweitert (Variablen) -->
+        <Border x:Name=""Tab1SubPanel3"" Grid.Row=""2"" Visibility=""Collapsed"" Style=""{StaticResource CardStyle}"">
+          <StackPanel>
+            <TextBlock Text=""LIVE GLOBAL-VARIABLEN EDITOR"" FontWeight=""Bold"" Foreground=""#C49BFF"" Margin=""0,0,0,8""/>
+            <ListBox x:Name=""ListPluginVars"" Height=""220"" Background=""#17171E"" Foreground=""#F0F0F8"" BorderBrush=""#3A3A4C"" Margin=""0,0,0,8""/>
+            <StackPanel Orientation=""Horizontal"">
+              <TextBox x:Name=""TxtVarValue"" Width=""260"" Style=""{StaticResource DarkTextBox}"" Margin=""0,0,8,0""/>
+              <Button x:Name=""BtnVarApply"" Content=""Wert setzen"" Style=""{StaticResource PrimaryButton}"" Margin=""0,0,8,0""/>
+              <Button x:Name=""BtnVarReload"" Content=""Live laden"" Style=""{StaticResource DarkButton}""/>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </Grid>
+      <!-- TAB 2: Sprache & Texte -->
+      <Border x:Name=""TabPanel1"" Visibility=""Collapsed"" Style=""{StaticResource CardStyle}"">
+        <StackPanel>
+          <TextBlock Text=""SPRACHE &amp; CHAT-TEXTE"" FontWeight=""Bold"" Foreground=""#C49BFF"" Margin=""0,0,0,10""/>
+          <ComboBox x:Name=""CmbLanguage"" Style=""{StaticResource DarkComboBox}"" Width=""260"" HorizontalAlignment=""Left"">
+            <ComboBoxItem Content=""Deutsch (de)"" Tag=""de""/>
+            <ComboBoxItem Content=""English (en)"" Tag=""en""/>
+            <ComboBoxItem Content=""Español (es)"" Tag=""es""/>
+            <ComboBoxItem Content=""Français (fr)"" Tag=""fr""/>
+            <ComboBoxItem Content=""Português (pt-br)"" Tag=""pt-br""/>
+            <ComboBoxItem Content=""Türkçe (tr)"" Tag=""tr""/>
+            <ComboBoxItem Content=""Nederlands (nl)"" Tag=""nl""/>
+            <ComboBoxItem Content=""Polski (pl)"" Tag=""pl""/>
+            <ComboBoxItem Content=""Custom"" Tag=""custom""/>
+          </ComboBox>
+        </StackPanel>
+      </Border>
+      <!-- TAB 3: Update & Kanal -->
+      <Grid x:Name=""TabPanel2"" Visibility=""Collapsed"">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width=""*""/>
+          <ColumnDefinition Width=""16""/>
+          <ColumnDefinition Width=""*""/>
+        </Grid.ColumnDefinitions>
+        <Border Grid.Column=""0"" Style=""{StaticResource CardStyle}"">
+          <StackPanel>
+            <TextBlock Text=""UPDATE-KANAL &amp; AUTOMATIK"" FontWeight=""Bold"" Foreground=""#C49BFF"" Margin=""0,0,0,10""/>
+            <RadioButton x:Name=""RbChanStable"" Content=""Stable (Empfohlen)"" Style=""{StaticResource DarkRadio}"" Margin=""0,0,0,8""/>
+            <RadioButton x:Name=""RbChanDev"" Content=""Dev (Vorabversionen)"" Style=""{StaticResource DarkRadio}"" Margin=""0,0,0,14""/>
+            <CheckBox x:Name=""ChkAutoUpdate"" Content=""Beim Start automatisch nach Updates suchen"" Style=""{StaticResource DarkCheckBox}"" Margin=""0,0,0,8""/>
+            <CheckBox x:Name=""ChkUpdateNotify"" Content=""Bei neuem Update im Chat benachrichtigen"" Style=""{StaticResource DarkCheckBox}""/>
+          </StackPanel>
+        </Border>
+        <Border Grid.Column=""2"" Style=""{StaticResource CardStyle}"">
+          <StackPanel>
+            <TextBlock Text=""UPDATE-STEUERUNG"" FontWeight=""Bold"" Foreground=""#C49BFF"" Margin=""0,0,0,10""/>
+            <Border x:Name=""BdUpdBanner"" Background=""#2E2414"" BorderBrush=""#F59E0B"" BorderThickness=""1"" CornerRadius=""6"" Padding=""12"" Margin=""0,0,0,12"">
+              <StackPanel>
+                <TextBlock Text=""Installierte Version:"" Foreground=""#9A9AB0"" FontSize=""11""/>
+                <TextBlock x:Name=""TxtUpdBannerVer"" Text=""v1.0.0-dev"" FontWeight=""Bold"" FontSize=""14""/>
+                <TextBlock x:Name=""TxtUpdBannerRemote"" Text=""Remote-Version: wird geprüft..."" FontSize=""12"" Margin=""0,4,0,0""/>
+                <TextBlock x:Name=""TxtUpdBannerStatus"" Text=""Prüfe GitHub..."" FontSize=""12"" Margin=""0,4,0,0""/>
+              </StackPanel>
+            </Border>
+            <Button x:Name=""BtnCheckNow"" Content=""Jetzt prüfen"" Style=""{StaticResource DarkButton}"" Margin=""0,0,0,6""/>
+            <Button x:Name=""BtnDlUpdate"" Content=""Update herunterladen"" Style=""{StaticResource PrimaryButton}"" Margin=""0,0,0,6""/>
+            <Button x:Name=""BtnRollback"" Content=""Rollback auf Stable"" Style=""{StaticResource AmberButton}"" Margin=""0,0,0,6""/>
+            <Button x:Name=""BtnOpenUpdDir"" Content=""Updates-Ordner öffnen"" Style=""{StaticResource DarkButton}""/>
+          </StackPanel>
+        </Border>
+      </Grid>
+      <!-- TAB 4: System & Status -->
+      <Grid x:Name=""TabPanel3"" Visibility=""Collapsed"">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width=""*""/>
+          <ColumnDefinition Width=""16""/>
+          <ColumnDefinition Width=""*""/>
+        </Grid.ColumnDefinitions>
+        <Border Grid.Column=""0"" Style=""{StaticResource CardStyle}"">
+          <StackPanel>
+            <TextBlock Text=""LIVE-STATUS &amp; WARTUNG"" FontWeight=""Bold"" Foreground=""#C49BFF"" Margin=""0,0,0,10""/>
+            <TextBlock x:Name=""TxtLiveStatus"" Text=""Monitor: GESTOPPT"" Margin=""0,0,0,14""/>
+            <Button x:Name=""BtnReloadSettings"" Content=""settings.json von Disk neu laden"" Style=""{StaticResource DarkButton}"" Margin=""0,0,0,8""/>
+            <Button x:Name=""BtnOpenGitHub"" Content=""GitHub-Repository öffnen"" Style=""{StaticResource DarkButton}""/>
+          </StackPanel>
+        </Border>
+        <Border Grid.Column=""2"" Style=""{StaticResource CardStyle}"">
+          <StackPanel>
+            <TextBlock Text=""DIAGNOSE, DEBUG &amp; ABLAGE"" FontWeight=""Bold"" Foreground=""#C49BFF"" Margin=""0,0,0,10""/>
+            <CheckBox x:Name=""ChkDebug"" Content=""Erweitertes Debug-Logging aktivieren"" Style=""{StaticResource DarkCheckBox}"" Margin=""0,0,0,14""/>
+            <WrapPanel>
+              <Button x:Name=""BtnOpenPluginDir"" Content=""Plugin-Ordner"" Style=""{StaticResource DarkButton}"" Margin=""0,0,8,8""/>
+              <Button x:Name=""BtnOpenDataDir"" Content=""Data-Ordner"" Style=""{StaticResource DarkButton}"" Margin=""0,0,8,8""/>
+              <Button x:Name=""BtnOpenBackupsDir"" Content=""Backups-Ordner"" Style=""{StaticResource DarkButton}"" Margin=""0,0,8,8""/>
+              <Button x:Name=""BtnMigrate"" Content=""Legacy-Migration"" Style=""{StaticResource AmberButton}"" Margin=""0,0,0,8""/>
+            </WrapPanel>
+          </StackPanel>
+        </Border>
+      </Grid>
+      <!-- TAB 5: Changelog -->
+      <Border x:Name=""TabPanel4"" Visibility=""Collapsed"" Style=""{StaticResource CardStyle}"">
+        <StackPanel>
+          <TextBlock Text=""CHANGELOG (GITHUB)"" FontWeight=""Bold"" Foreground=""#C49BFF"" Margin=""0,0,0,8""/>
+          <Button x:Name=""BtnReloadChangelog"" Content=""Changelog laden"" Style=""{StaticResource DarkButton}"" HorizontalAlignment=""Left"" Margin=""0,0,0,8""/>
+          <ListBox x:Name=""ListChangelog"" Height=""340"" Background=""#17171E"" Foreground=""#F0F0F8"" BorderBrush=""#3A3A4C""/>
+        </StackPanel>
+      </Border>
+    </Grid>
+  </DockPanel>
+</Window>";
+    }
+
+    // =========================================================================
+    // 9. SECURITY, HTTP, VALIDATION & HELPER UTILITIES
+    // =========================================================================
+    private static string SanitizeSlug(string input)
+    {
+        if (string.IsNullOrWhiteSpace(input)) return "sensor";
+        string cleaned = SlugCleanupRegex.Replace(input.Trim().ToLowerInvariant(), "_").Trim('_');
+        return string.IsNullOrEmpty(cleaned) ? "sensor" : cleaned;
+    }
+
+    private string HttpGetBounded(string url, string expectedHost, string acceptHeader, int timeoutMs, int maxBytes)
+    {
+        try
+        {
+            if (!Uri.TryCreate(url, UriKind.Absolute, out Uri currentUri) ||
+                !string.Equals(currentUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(currentUri.Host, expectedHost, StringComparison.OrdinalIgnoreCase))
+                return null;
+
+            try { ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12; } catch { }
+
+            for (int hop = 0; hop <= 3; hop++)
+            {
+                var req = (HttpWebRequest)WebRequest.Create(currentUri);
+                req.Method = "GET";
+                req.AllowAutoRedirect = false;
+                if (!string.IsNullOrEmpty(acceptHeader)) req.Accept = acceptHeader;
+                req.UserAgent = "Streamer.bot-" + GitHubRepoName + "/" + ScriptVersion;
+                req.Timeout = timeoutMs;
+                req.ReadWriteTimeout = timeoutMs;
+                if (hop == 0)
+                {
+                    string token = GetOptionalGitHubToken();
+                    if (!string.IsNullOrEmpty(token)) req.Headers["Authorization"] = "Bearer " + token;
+                }
+                using (var resp = (HttpWebResponse)req.GetResponse())
+                {
+                    int code = (int)resp.StatusCode;
+                    if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308)
+                    {
+                        string loc = resp.Headers["Location"];
+                        if (string.IsNullOrEmpty(loc) || !Uri.TryCreate(currentUri, loc, out Uri nextUri) ||
+                            !string.Equals(nextUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+                            return null;
+                        currentUri = nextUri;
+                        continue;
+                    }
+                    using (Stream stream = resp.GetResponseStream())
+                    using (var ms = new MemoryStream())
+                    {
+                        byte[] buf = new byte[8192];
+                        int total = 0, read;
+                        while (stream != null && (read = stream.Read(buf, 0, buf.Length)) > 0)
+                        {
+                            total += read;
+                            if (total > maxBytes) return null;
+                            ms.Write(buf, 0, read);
+                        }
+                        return Encoding.UTF8.GetString(ms.ToArray());
+                    }
+                }
+            }
+            return null;
+        }
+        catch { return null; }
+    }
+
+    private bool ValidateStreamerBotImportPayload(string payload, out string error)
+    {
+        error = null;
+        try
+        {
+            byte[] raw = Convert.FromBase64String(payload);
+            if (raw.Length < 10 || raw[0] != 'S' || raw[1] != 'B' || raw[2] != 'A' || raw[3] != 'E')
+            {
+                error = "Ungültiger SBAE-Header.";
+                return false;
+            }
+            using (var ms = new MemoryStream(raw, 4, raw.Length - 4))
+            using (var gz = new GZipStream(ms, CompressionMode.Decompress))
+            using (var outMs = new MemoryStream())
+            {
+                byte[] buf = new byte[8192];
+                int total = 0, read;
+                while ((read = gz.Read(buf, 0, buf.Length)) > 0)
+                {
+                    total += read;
+                    if (total > MaxImportDecompressedBytes) { error = "Payload zu groß."; return false; }
+                    outMs.Write(buf, 0, read);
+                }
+                JObject.Parse(Encoding.UTF8.GetString(outMs.ToArray()));
+            }
+            return true;
+        }
+        catch (Exception ex) { error = ex.Message; return false; }
+    }
+
+    private bool VerifyPayloadSha256(string payloadText, string expectedFileName, string sha256SumsContent, out string error)
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(sha256SumsContent)) { error = "SHA256SUMS fehlt."; return false; }
+        string expectedHash = null;
+        string[] lines = sha256SumsContent.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+        for (int i = 0; i < lines.Length; i++)
+        {
+            string line = lines[i].Trim();
+            int sep = line.IndexOfAny(new char[] { ' ', '\t' });
+            if (sep <= 0) continue;
+            string hashPart = line.Substring(0, sep).Trim().ToLowerInvariant();
+            string namePart = line.Substring(sep).Trim().TrimStart('*');
+            if (string.Equals(Path.GetFileName(namePart), expectedFileName, StringComparison.OrdinalIgnoreCase) && hashPart.Length == 64)
+            {
+                expectedHash = hashPart;
+                break;
+            }
+        }
+        if (string.IsNullOrEmpty(expectedHash)) { error = "Kein Hash-Eintrag gefunden."; return false; }
+        using (var sha = SHA256.Create())
+        {
+            byte[] hash = sha.ComputeHash(new UTF8Encoding(false).GetBytes(payloadText ?? ""));
+            var sb = new StringBuilder(64);
+            for (int i = 0; i < hash.Length; i++) sb.Append(hash[i].ToString("x2", CultureInfo.InvariantCulture));
+            if (!string.Equals(sb.ToString(), expectedHash, StringComparison.OrdinalIgnoreCase))
+            {
+                error = "SHA-256 Hash stimmt nicht überein.";
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void EnsurePluginDirectoryAndReadmeLink()
+    {
+        try
+        {
+            string root = Path.GetFullPath(GetPluginRootDirectory());
+            Directory.CreateDirectory(root);
+            Directory.CreateDirectory(Path.Combine(root, PluginLibFolderName));
+            string urlPath = Path.Combine(root, PluginReadmeUrlFallbackFileName);
+            if (!File.Exists(Path.Combine(root, PluginReadmeLinkFileName)) && !File.Exists(urlPath))
+                File.WriteAllText(urlPath, "[InternetShortcut]\r\nURL=" + GitHubRepoUrl + "\r\n", new UTF8Encoding(false));
+        }
+        catch { }
+    }
+
+    private string GetOptionalGitHubToken()
+    {
+        string t = ReadSecretFile(GitHubTokenFileName);
+        if (!string.IsNullOrEmpty(t)) return t;
+        try
+        {
+            string env = Environment.GetEnvironmentVariable(GitHubTokenEnvVar);
+            if (!string.IsNullOrWhiteSpace(env)) return StripControlChars(env).Trim();
+        }
+        catch { }
+        return "";
+    }
+
+    private static void OpenFolderInExplorer(string path)
+    {
+        try
+        {
+            Directory.CreateDirectory(path);
+            Process.Start(new ProcessStartInfo("explorer.exe", path) { UseShellExecute = true });
+        }
+        catch { }
+    }
+
+    private bool TryCopyToClipboard(string text)
+    {
+        try
+        {
+            string clipPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "clip.exe");
+            if (!File.Exists(clipPath)) return false;
+            var psi = new ProcessStartInfo { FileName = clipPath, UseShellExecute = false, RedirectStandardInput = true, CreateNoWindow = true };
+            using (var p = Process.Start(psi))
+            {
+                if (p == null) return false;
+                using (var sw = p.StandardInput) { sw.Write(text); }
+                return p.WaitForExit(3000) && p.ExitCode == 0;
+            }
+        }
+        catch { return false; }
+    }
+
+    private bool HasBroadcasterPermission(out string userName)
+    {
+        userName = GetArgString("user");
+        if (string.IsNullOrEmpty(userName)) userName = GetArgString("userName");
+        if (IsArgTrue("isFromSharedChatGuest")) return false;
+        string userId = GetArgString("userId");
+        string bcId = GetArgString("broadcastUserId");
+        if (!string.IsNullOrEmpty(userId) && !string.IsNullOrEmpty(bcId))
+            return string.Equals(userId, bcId, StringComparison.OrdinalIgnoreCase);
+        return string.IsNullOrEmpty(userId) && string.IsNullOrEmpty(userName) && string.IsNullOrEmpty(GetArgString("commandSource"));
+    }
+
+    private bool IsManualUpdateRateLimited()
+    {
+        string raw = GetGlobalStringRaw(VarLastManualUpdateIso);
+        if (DateTime.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out DateTime last))
+            return (GetUtcNow() - last).TotalSeconds < ManualUpdateCooldownSeconds;
+        return false;
+    }
+
+    private static string NormalizeVersionString(string tag)
+    {
+        if (string.IsNullOrWhiteSpace(tag)) return "";
+        string s = tag.Trim().TrimStart('v', 'V');
+        int dash = s.IndexOf('-');
+        return dash > 0 ? s.Substring(0, dash) : s;
+    }
+
+    private static bool IsNewerVersion(string current, string latest)
+    {
+        if (Version.TryParse(NormalizeVersionString(current), out Version vCur) &&
+            Version.TryParse(NormalizeVersionString(latest), out Version vLat))
+            return vLat > vCur;
+        return false;
+    }
+
+    private static string ValidateReleaseUrl(string url)
+    {
+        if (Uri.TryCreate(url, UriKind.Absolute, out Uri u) &&
+            u.AbsoluteUri.StartsWith(GitHubReleaseUrlPrefix, StringComparison.OrdinalIgnoreCase))
+            return u.AbsoluteUri;
+        return GitHubReleasesFallbackUrl;
+    }
+
+    private string FormatChatSafePath(string fullPath, bool isDir)
+    {
+        string name = Path.GetFileName(fullPath ?? "");
+        return string.IsNullOrEmpty(name) ? @".\update.sb" : @".\" + name;
+    }
+
+    private void SafeSendMessage(string msg)
+    {
+        if (string.IsNullOrWhiteSpace(msg)) return;
+        string cleaned = StripControlChars(msg);
+        if (cleaned.Length > MaxChatMessageLength) cleaned = cleaned.Substring(0, MaxChatMessageLength);
+        try { CPH.SendMessage(cleaned, true); } catch { }
+    }
+
+    private static string SanitizeLogText(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return "";
+        string c = StripControlChars(text);
+        return c.Length > 300 ? c.Substring(0, 300) + "..." : c;
+    }
+
+    private static string SanitizeUserName(string u)
+    {
+        string c = StripControlChars(u ?? "").Trim();
+        return string.IsNullOrEmpty(c) ? "User" : c;
+    }
+
+    private static string StripControlChars(string s)
+    {
+        if (string.IsNullOrEmpty(s)) return "";
+        var sb = new StringBuilder(s.Length);
+        for (int i = 0; i < s.Length; i++)
+            if (!char.IsControl(s[i])) sb.Append(s[i]);
+        return sb.ToString();
+    }
+
+    private string GetArgString(string key)
+    {
+        if (CPH.TryGetArg(key, out object val) && val != null)
+            return val.ToString().Trim();
+        return "";
+    }
+
+    private int GetArgInt(string key, int fallback)
+    {
+        if (CPH.TryGetArg(key, out object val) && val != null && int.TryParse(val.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int n))
+            return n;
+        return fallback;
+    }
+
+    private bool GetArgBool(string key, bool fallback)
+    {
+        string s = GetArgString(key);
+        return string.IsNullOrEmpty(s) ? fallback : ParseBoolLoose(s, fallback);
+    }
+
+    private bool IsArgTrue(string key) { return ParseBoolLoose(GetArgString(key), false); }
+
+    private static bool ParseBoolLoose(string s, bool fallback)
+    {
+        if (string.IsNullOrWhiteSpace(s)) return fallback;
+        string l = s.Trim().ToLowerInvariant();
+        if (l == "true" || l == "1" || l == "yes" || l == "on") return true;
+        if (l == "false" || l == "0" || l == "no" || l == "off") return false;
+        return fallback;
+    }
+
+    private string GetGlobalStringRaw(string key)
+    {
+        try
+        {
+            object val = CPH.GetGlobalVar<object>(key, true);
+            return val != null ? val.ToString() : "";
+        }
+        catch { return ""; }
+    }
+
+    private void SetVar(string key, string value)
+    {
+        try { CPH.SetGlobalVar(key, value ?? "", true); } catch { }
+    }
+}

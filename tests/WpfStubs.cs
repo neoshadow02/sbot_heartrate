@@ -1,0 +1,106 @@
+using System;
+using System.Collections.Generic;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+namespace System.Windows
+{
+    public enum WindowState { Normal, Minimized, Maximized }
+    public enum Visibility { Visible, Hidden, Collapsed }
+    public enum TextWrapping { NoWrap, Wrap }
+    public enum VerticalAlignment { Top, Center, Bottom, Stretch }
+    public enum HorizontalAlignment { Left, Center, Right, Stretch }
+    public enum MessageBoxButton { OK, OKCancel, YesNoCancel, YesNo }
+    public enum MessageBoxImage { None, Error, Question, Warning, Information }
+    public enum MessageBoxResult { None, OK, Cancel, Yes, No }
+    public struct Thickness { public double Left, Top, Right, Bottom; public Thickness(double u) { Left = Top = Right = Bottom = u; } public Thickness(double l, double t, double r, double b) { Left = l; Top = t; Right = r; Bottom = b; } }
+    public struct CornerRadius { public double TopLeft, TopRight, BottomRight, BottomLeft; public CornerRadius(double u) { TopLeft = TopRight = BottomRight = BottomLeft = u; } }
+    public struct Point { public double X, Y; public Point(double x, double y) { X = x; Y = y; } }
+    public struct Rect { public double X, Y, Width, Height; public Rect(double x, double y, double w, double h) { X = x; Y = y; Width = w; Height = h; } }
+    public class FontWeight { }
+    public static class FontWeights { public static readonly FontWeight Normal = new FontWeight(); public static readonly FontWeight Bold = new FontWeight(); }
+    public class UIElement
+    {
+        public Visibility Visibility { get; set; }
+        public bool IsEnabled { get; set; } = true;
+        public double Opacity { get; set; } = 1.0;
+        public Thickness Margin { get; set; }
+        public double Width { get; set; }
+        public double Height { get; set; }
+    }
+    public class Window : UIElement
+    {
+        public string Title { get; set; }
+        public ImageSource Icon { get; set; }
+        public WindowState WindowState { get; set; }
+        public Dispatcher Dispatcher { get; } = Dispatcher.CurrentDispatcher;
+        public event EventHandler SourceInitialized;
+        public event EventHandler Closed;
+        public object FindName(string name) { return null; }
+        public void Show() { SourceInitialized?.Invoke(this, EventArgs.Empty); }
+        public bool Activate() { return true; }
+        public void Close() { Closed?.Invoke(this, EventArgs.Empty); }
+    }
+    public static class MessageBox
+    {
+        public static MessageBoxResult Show(Window owner, string text, string caption, MessageBoxButton button, MessageBoxImage icon) { return MessageBoxResult.OK; }
+    }
+}
+
+namespace System.Windows.Controls
+{
+    public enum Orientation { Horizontal, Vertical }
+    public class Button : UIElement { public object Content { get; set; } public Thickness BorderThickness { get; set; } public event EventHandler Click; }
+    public class TextBlock : UIElement { public string Text { get; set; } public Brush Foreground { get; set; } }
+    public class TextBox : UIElement { public string Text { get; set; } }
+    public class PasswordBox : UIElement { public string Password { get; set; } }
+    public class CheckBox : UIElement { public bool? IsChecked { get; set; } }
+    public class RadioButton : UIElement { public bool? IsChecked { get; set; } public event EventHandler Checked; }
+    public class ComboBox : UIElement { public List<object> Items { get; } = new List<object>(); public object SelectedItem { get; set; } }
+    public class ComboBoxItem : UIElement { public object Content { get; set; } public object Tag { get; set; } }
+    public class ListBox : UIElement { public List<object> Items { get; } = new List<object>(); public object SelectedItem { get; set; } public int SelectedIndex { get; set; } = -1; }
+    public class Slider : UIElement { public double Value { get; set; } public event EventHandler ValueChanged; }
+    public class Border : UIElement { public Brush Background { get; set; } public Brush BorderBrush { get; set; } }
+}
+
+namespace System.Windows.Controls.Primitives { public class ToggleButton : System.Windows.Controls.Button { } }
+namespace System.Windows.Input { public static class Cursors { public static readonly object Hand = new object(); } }
+namespace System.Windows.Interop { public class WindowInteropHelper { public WindowInteropHelper(Window w) { } public IntPtr Handle { get { return IntPtr.Zero; } } } }
+namespace System.Windows.Markup { public static class XamlReader { public static object Parse(string x) { return new Window(); } } }
+namespace System.Windows.Media
+{
+    public struct Color { public byte R, G, B, A; public static Color FromRgb(byte r, byte g, byte b) { return new Color { A = 255, R = r, G = g, B = b }; } }
+    public class Brush { public void Freeze() { } }
+    public class SolidColorBrush : Brush { public SolidColorBrush(Color c) { } }
+    public static class Brushes { public static readonly Brush White = new SolidColorBrush(Color.FromRgb(255, 255, 255)); }
+    public class Pen { public Pen(Brush b, double t) { } }
+    public class ImageSource { public void Freeze() { } }
+    public static class PixelFormats { public static readonly object Pbgra32 = new object(); }
+    public class DrawingContext : IDisposable { public void DrawRoundedRectangle(Brush b, Pen p, Rect r, double rx, double ry) { } public void DrawEllipse(Brush b, Pen p, Point c, double rx, double ry) { } public void Dispose() { } }
+    public class DrawingVisual { public DrawingContext RenderOpen() { return new DrawingContext(); } }
+}
+namespace System.Windows.Media.Imaging
+{
+    public class RenderTargetBitmap : System.Windows.Media.ImageSource
+    {
+        public RenderTargetBitmap(int w, int h, double dx, double dy, object pf) { }
+        public void Render(System.Windows.Media.DrawingVisual v) { }
+    }
+}
+namespace System.Windows.Threading
+{
+    public class Dispatcher
+    {
+        public static readonly Dispatcher CurrentDispatcher = new Dispatcher();
+        public void Invoke(Action a) { a?.Invoke(); }
+        public void InvokeShutdown() { }
+        public static void Run() { }
+    }
+    public class DispatcherTimer
+    {
+        public TimeSpan Interval { get; set; }
+        public event EventHandler Tick;
+        public void Start() { }
+        public void Stop() { }
+    }
+}
