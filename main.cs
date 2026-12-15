@@ -2862,8 +2862,10 @@ public class CPHInline
     {
         return @"<Window xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation""
         xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml""
-        Title=""Heart Rate Settings"" Width=""980"" Height=""680"" MinWidth=""820"" MinHeight=""560""
-        Background=""#1C1C23"" Foreground=""#F0F0F8"" FontFamily=""Segoe UI"" WindowStartupLocation=""CenterScreen"">
+        Title=""Heart Rate Settings"" Width=""980"" Height=""710"" MinWidth=""860"" MinHeight=""620""
+        WindowStartupLocation=""CenterScreen""
+        Background=""#1C1C23"" Foreground=""#F0F0F8"" FontFamily=""Segoe UI"" FontSize=""13""
+        UseLayoutRounding=""True"" SnapsToDevicePixels=""True"">
   <Window.Resources>
     <SolidColorBrush x:Key=""BgWindow"" Color=""#1C1C23""/>
     <SolidColorBrush x:Key=""BgHeader"" Color=""#16161C""/>
@@ -2871,110 +2873,406 @@ public class CPHInline
     <SolidColorBrush x:Key=""BgCard"" Color=""#23232D""/>
     <SolidColorBrush x:Key=""BgInput"" Color=""#17171E""/>
     <SolidColorBrush x:Key=""BorderSubtle"" Color=""#323242""/>
+    <SolidColorBrush x:Key=""BorderInput"" Color=""#3A3A4C""/>
     <SolidColorBrush x:Key=""Accent"" Color=""#9146FF""/>
+    <SolidColorBrush x:Key=""TextPrimary"" Color=""#F0F0F8""/>
+    <SolidColorBrush x:Key=""TextMuted"" Color=""#9A9AB0""/>
+
     <Style x:Key=""CardStyle"" TargetType=""Border"">
       <Setter Property=""Background"" Value=""{StaticResource BgCard}""/>
       <Setter Property=""BorderBrush"" Value=""{StaticResource BorderSubtle}""/>
       <Setter Property=""BorderThickness"" Value=""1""/>
       <Setter Property=""CornerRadius"" Value=""8""/>
-      <Setter Property=""Padding"" Value=""14""/>
+      <Setter Property=""Padding"" Value=""16,14""/>
     </Style>
+
+    <Style x:Key=""CardTitleStyle"" TargetType=""TextBlock"">
+      <Setter Property=""Foreground"" Value=""#D7C2FF""/>
+      <Setter Property=""FontWeight"" Value=""Bold""/>
+      <Setter Property=""FontSize"" Value=""12.5""/>
+      <Setter Property=""Margin"" Value=""0,0,0,10""/>
+    </Style>
+
+    <Style x:Key=""HintStyle"" TargetType=""TextBlock"">
+      <Setter Property=""Foreground"" Value=""{StaticResource TextMuted}""/>
+      <Setter Property=""FontSize"" Value=""11.5""/>
+      <Setter Property=""TextWrapping"" Value=""Wrap""/>
+    </Style>
+
     <Style x:Key=""DarkTextBox"" TargetType=""TextBox"">
       <Setter Property=""Background"" Value=""{StaticResource BgInput}""/>
-      <Setter Property=""Foreground"" Value=""#F0F0F8""/>
-      <Setter Property=""BorderBrush"" Value=""#3A3A4C""/>
+      <Setter Property=""Foreground"" Value=""{StaticResource TextPrimary}""/>
+      <Setter Property=""CaretBrush"" Value=""#A970FF""/>
+      <Setter Property=""BorderBrush"" Value=""{StaticResource BorderInput}""/>
       <Setter Property=""BorderThickness"" Value=""1""/>
-      <Setter Property=""Padding"" Value=""8,5""/>
+      <Setter Property=""Padding"" Value=""8,6""/>
+      <Setter Property=""MinHeight"" Value=""32""/>
+      <Setter Property=""VerticalContentAlignment"" Value=""Center""/>
+      <Setter Property=""Template"">
+        <Setter.Value>
+          <ControlTemplate TargetType=""TextBox"">
+            <Border x:Name=""bd"" Background=""{TemplateBinding Background}"" BorderBrush=""{TemplateBinding BorderBrush}"" BorderThickness=""{TemplateBinding BorderThickness}"" CornerRadius=""5"">
+              <ScrollViewer x:Name=""PART_ContentHost"" Margin=""0""/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property=""IsFocused"" Value=""True"">
+                <Setter TargetName=""bd"" Property=""BorderBrush"" Value=""#9146FF""/>
+              </Trigger>
+              <Trigger Property=""IsEnabled"" Value=""False"">
+                <Setter TargetName=""bd"" Property=""Opacity"" Value=""0.45""/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
     </Style>
+
     <Style x:Key=""DarkPasswordBox"" TargetType=""PasswordBox"">
       <Setter Property=""Background"" Value=""{StaticResource BgInput}""/>
-      <Setter Property=""Foreground"" Value=""#F0F0F8""/>
-      <Setter Property=""BorderBrush"" Value=""#3A3A4C""/>
+      <Setter Property=""Foreground"" Value=""{StaticResource TextPrimary}""/>
+      <Setter Property=""CaretBrush"" Value=""#A970FF""/>
+      <Setter Property=""BorderBrush"" Value=""{StaticResource BorderInput}""/>
       <Setter Property=""BorderThickness"" Value=""1""/>
-      <Setter Property=""Padding"" Value=""8,5""/>
+      <Setter Property=""Padding"" Value=""8,6""/>
+      <Setter Property=""MinHeight"" Value=""32""/>
+      <Setter Property=""VerticalContentAlignment"" Value=""Center""/>
+      <Setter Property=""Template"">
+        <Setter.Value>
+          <ControlTemplate TargetType=""PasswordBox"">
+            <Border x:Name=""bd"" Background=""{TemplateBinding Background}"" BorderBrush=""{TemplateBinding BorderBrush}"" BorderThickness=""{TemplateBinding BorderThickness}"" CornerRadius=""5"">
+              <ScrollViewer x:Name=""PART_ContentHost"" Margin=""0""/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property=""IsFocused"" Value=""True"">
+                <Setter TargetName=""bd"" Property=""BorderBrush"" Value=""#9146FF""/>
+              </Trigger>
+              <Trigger Property=""IsEnabled"" Value=""False"">
+                <Setter TargetName=""bd"" Property=""Opacity"" Value=""0.45""/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
     </Style>
+
     <Style x:Key=""DarkButton"" TargetType=""Button"">
       <Setter Property=""Background"" Value=""#272733""/>
-      <Setter Property=""BorderBrush"" Value=""#3C3C4E""/>
       <Setter Property=""Foreground"" Value=""#E8E8F4""/>
+      <Setter Property=""BorderBrush"" Value=""#3C3C4E""/>
+      <Setter Property=""BorderThickness"" Value=""1""/>
       <Setter Property=""Padding"" Value=""14,7""/>
+      <Setter Property=""FontWeight"" Value=""SemiBold""/>
       <Setter Property=""FontSize"" Value=""12.5""/>
       <Setter Property=""Cursor"" Value=""Hand""/>
+      <Setter Property=""Template"">
+        <Setter.Value>
+          <ControlTemplate TargetType=""Button"">
+            <Border x:Name=""bd"" Background=""{TemplateBinding Background}"" BorderBrush=""{TemplateBinding BorderBrush}"" BorderThickness=""{TemplateBinding BorderThickness}"" CornerRadius=""6"" Padding=""{TemplateBinding Padding}"">
+              <ContentPresenter HorizontalAlignment=""Center"" VerticalAlignment=""Center""/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property=""IsMouseOver"" Value=""True"">
+                <Setter TargetName=""bd"" Property=""Background"" Value=""#333344""/>
+              </Trigger>
+              <Trigger Property=""IsPressed"" Value=""True"">
+                <Setter TargetName=""bd"" Property=""Opacity"" Value=""0.85""/>
+              </Trigger>
+              <Trigger Property=""IsEnabled"" Value=""False"">
+                <Setter TargetName=""bd"" Property=""Opacity"" Value=""0.45""/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
     </Style>
+
     <Style x:Key=""PrimaryButton"" TargetType=""Button"" BasedOn=""{StaticResource DarkButton}"">
       <Setter Property=""Background"" Value=""#9146FF""/>
       <Setter Property=""BorderBrush"" Value=""#A970FF""/>
       <Setter Property=""Foreground"" Value=""#FFFFFF""/>
+      <Setter Property=""Template"">
+        <Setter.Value>
+          <ControlTemplate TargetType=""Button"">
+            <Border x:Name=""bd"" Background=""{TemplateBinding Background}"" BorderBrush=""{TemplateBinding BorderBrush}"" BorderThickness=""1"" CornerRadius=""6"" Padding=""{TemplateBinding Padding}"">
+              <ContentPresenter HorizontalAlignment=""Center"" VerticalAlignment=""Center""/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property=""IsMouseOver"" Value=""True"">
+                <Setter TargetName=""bd"" Property=""Background"" Value=""#A970FF""/>
+              </Trigger>
+              <Trigger Property=""IsPressed"" Value=""True"">
+                <Setter TargetName=""bd"" Property=""Background"" Value=""#772CE8""/>
+              </Trigger>
+              <Trigger Property=""IsEnabled"" Value=""False"">
+                <Setter TargetName=""bd"" Property=""Opacity"" Value=""0.45""/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
     </Style>
+
     <Style x:Key=""GreenButton"" TargetType=""Button"" BasedOn=""{StaticResource DarkButton}"">
       <Setter Property=""Background"" Value=""#143222""/>
       <Setter Property=""BorderBrush"" Value=""#22C55E""/>
       <Setter Property=""Foreground"" Value=""#86EFAC""/>
     </Style>
+
     <Style x:Key=""AmberButton"" TargetType=""Button"" BasedOn=""{StaticResource DarkButton}"">
       <Setter Property=""Background"" Value=""#2E2414""/>
       <Setter Property=""BorderBrush"" Value=""#F59E0B""/>
       <Setter Property=""Foreground"" Value=""#FCD34D""/>
     </Style>
+
     <Style x:Key=""DangerButton"" TargetType=""Button"" BasedOn=""{StaticResource DarkButton}"">
       <Setter Property=""Background"" Value=""#331A1D""/>
       <Setter Property=""BorderBrush"" Value=""#EF4444""/>
       <Setter Property=""Foreground"" Value=""#FCA5A5""/>
     </Style>
+
     <Style x:Key=""NavButton"" TargetType=""Button"">
       <Setter Property=""Background"" Value=""Transparent""/>
-      <Setter Property=""Foreground"" Value=""#C8C8DA""/>
-      <Setter Property=""BorderBrush"" Value=""#9146FF""/>
-      <Setter Property=""BorderThickness"" Value=""0""/>
+      <Setter Property=""Foreground"" Value=""#9A9AB0""/>
+      <Setter Property=""BorderThickness"" Value=""0,0,0,2""/>
+      <Setter Property=""BorderBrush"" Value=""Transparent""/>
       <Setter Property=""Padding"" Value=""14,10""/>
+      <Setter Property=""FontSize"" Value=""13""/>
+      <Setter Property=""FontWeight"" Value=""Medium""/>
       <Setter Property=""Cursor"" Value=""Hand""/>
-    </Style>
-    <Style TargetType=""ScrollBar"">
       <Setter Property=""Template"">
         <Setter.Value>
-          <ControlTemplate TargetType=""ScrollBar"">
-            <Grid Background=""#191920""/>
+          <ControlTemplate TargetType=""Button"">
+            <Border x:Name=""bd"" Background=""{TemplateBinding Background}"" BorderBrush=""{TemplateBinding BorderBrush}"" BorderThickness=""{TemplateBinding BorderThickness}"" Padding=""{TemplateBinding Padding}"">
+              <ContentPresenter HorizontalAlignment=""Center"" VerticalAlignment=""Center""/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property=""IsMouseOver"" Value=""True"">
+                <Setter TargetName=""bd"" Property=""Background"" Value=""#22222C""/>
+              </Trigger>
+            </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
     </Style>
-    <Style x:Key=""DarkComboBox"" TargetType=""ComboBox"">
-      <Setter Property=""MinHeight"" Value=""32""/>
-      <Setter Property=""Background"" Value=""{StaticResource BgInput}""/>
-      <Setter Property=""Foreground"" Value=""#F0F0F8""/>
+
+    <Style x:Key=""PurpleSlider"" TargetType=""Slider"">
+      <Setter Property=""Minimum"" Value=""45""/>
+      <Setter Property=""Maximum"" Value=""195""/>
+      <Setter Property=""Height"" Value=""22""/>
+      <Setter Property=""Cursor"" Value=""Hand""/>
       <Setter Property=""Template"">
         <Setter.Value>
-          <ControlTemplate TargetType=""ComboBox"">
-            <Grid MinHeight=""32"">
-              <ToggleButton Background=""{StaticResource BgInput}"" BorderBrush=""#3A3A4C""/>
-              <ContentPresenter Margin=""10,4,26,4"" VerticalAlignment=""Center""/>
+          <ControlTemplate TargetType=""Slider"">
+            <Grid VerticalAlignment=""Center"">
+              <Border Height=""8"" CornerRadius=""4"" Background=""#15151C"" BorderBrush=""#2E2E3D"" BorderThickness=""1""/>
+              <Track x:Name=""PART_Track"">
+                <Track.DecreaseRepeatButton>
+                  <RepeatButton Command=""Slider.DecreaseLarge"" Focusable=""False"">
+                    <RepeatButton.Template>
+                      <ControlTemplate TargetType=""RepeatButton"">
+                        <Border Height=""8"" CornerRadius=""4,0,0,4"">
+                          <Border.Background>
+                            <LinearGradientBrush StartPoint=""0,0"" EndPoint=""1,0"">
+                              <GradientStop Color=""#772CE8"" Offset=""0""/>
+                              <GradientStop Color=""#A970FF"" Offset=""1""/>
+                            </LinearGradientBrush>
+                          </Border.Background>
+                        </Border>
+                      </ControlTemplate>
+                    </RepeatButton.Template>
+                  </RepeatButton>
+                </Track.DecreaseRepeatButton>
+                <Track.IncreaseRepeatButton>
+                  <RepeatButton Command=""Slider.IncreaseLarge"" Focusable=""False"">
+                    <RepeatButton.Template>
+                      <ControlTemplate TargetType=""RepeatButton"">
+                        <Border Height=""8"" Background=""Transparent""/>
+                      </ControlTemplate>
+                    </RepeatButton.Template>
+                  </RepeatButton>
+                </Track.IncreaseRepeatButton>
+                <Track.Thumb>
+                  <Thumb Width=""16"" Height=""16"">
+                    <Thumb.Template>
+                      <ControlTemplate TargetType=""Thumb"">
+                        <Ellipse Fill=""#A970FF"" Stroke=""#FFFFFF"" StrokeThickness=""1.5""/>
+                      </ControlTemplate>
+                    </Thumb.Template>
+                  </Thumb>
+                </Track.Thumb>
+              </Track>
             </Grid>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
     </Style>
+
     <Style x:Key=""DarkCheckBox"" TargetType=""CheckBox"">
-      <Setter Property=""Foreground"" Value=""#F0F0F8""/>
+      <Setter Property=""Foreground"" Value=""#E0E0F0""/>
+      <Setter Property=""FontSize"" Value=""13""/>
+      <Setter Property=""Cursor"" Value=""Hand""/>
       <Setter Property=""Template"">
         <Setter.Value>
           <ControlTemplate TargetType=""CheckBox"">
-            <StackPanel Orientation=""Horizontal"">
-              <Border Width=""16"" Height=""16"" CornerRadius=""3"" Background=""#17171E"" BorderBrush=""#3A3A4C"" BorderThickness=""1"" Margin=""0,0,8,0""/>
+            <StackPanel Orientation=""Horizontal"" VerticalAlignment=""Center"">
+              <Border x:Name=""box"" Width=""17"" Height=""17"" CornerRadius=""4"" Background=""#16161D"" BorderBrush=""#52526B"" BorderThickness=""1.5"" Margin=""0,0,9,0"" VerticalAlignment=""Center"">
+                <TextBlock x:Name=""chk"" Text=""✓"" Foreground=""#FFFFFF"" FontSize=""11"" FontWeight=""Bold"" HorizontalAlignment=""Center"" VerticalAlignment=""Center"" Visibility=""Collapsed""/>
+              </Border>
               <ContentPresenter VerticalAlignment=""Center""/>
             </StackPanel>
+            <ControlTemplate.Triggers>
+              <Trigger Property=""IsChecked"" Value=""True"">
+                <Setter TargetName=""box"" Property=""Background"" Value=""#9146FF""/>
+                <Setter TargetName=""box"" Property=""BorderBrush"" Value=""#A970FF""/>
+                <Setter TargetName=""chk"" Property=""Visibility"" Value=""Visible""/>
+              </Trigger>
+              <Trigger Property=""IsMouseOver"" Value=""True"">
+                <Setter TargetName=""box"" Property=""BorderBrush"" Value=""#A970FF""/>
+              </Trigger>
+            </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
     </Style>
+
     <Style x:Key=""DarkRadio"" TargetType=""RadioButton"">
       <Setter Property=""Foreground"" Value=""#F0F0F8""/>
+      <Setter Property=""FontWeight"" Value=""SemiBold""/>
+      <Setter Property=""FontSize"" Value=""13""/>
+      <Setter Property=""Cursor"" Value=""Hand""/>
       <Setter Property=""Template"">
         <Setter.Value>
           <ControlTemplate TargetType=""RadioButton"">
-            <StackPanel Orientation=""Horizontal"">
-              <Border Width=""16"" Height=""16"" CornerRadius=""8"" Background=""#17171E"" BorderBrush=""#3A3A4C"" BorderThickness=""1"" Margin=""0,0,8,0""/>
+            <StackPanel Orientation=""Horizontal"" VerticalAlignment=""Center"">
+              <Border x:Name=""outer"" Width=""16"" Height=""16"" CornerRadius=""8"" Background=""#16161D"" BorderBrush=""#6A6A84"" BorderThickness=""2"" Margin=""0,0,9,0"" VerticalAlignment=""Center"">
+                <Ellipse x:Name=""dot"" Width=""7"" Height=""7"" Fill=""#A970FF"" Visibility=""Collapsed""/>
+              </Border>
               <ContentPresenter VerticalAlignment=""Center""/>
             </StackPanel>
+            <ControlTemplate.Triggers>
+              <Trigger Property=""IsChecked"" Value=""True"">
+                <Setter TargetName=""outer"" Property=""BorderBrush"" Value=""#A970FF""/>
+                <Setter TargetName=""dot"" Property=""Visibility"" Value=""Visible""/>
+              </Trigger>
+              <Trigger Property=""IsMouseOver"" Value=""True"">
+                <Setter TargetName=""outer"" Property=""BorderBrush"" Value=""#A970FF""/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style TargetType=""ComboBoxItem"">
+      <Setter Property=""Background"" Value=""#1C1C23""/>
+      <Setter Property=""Foreground"" Value=""#F0F0F8""/>
+      <Setter Property=""Padding"" Value=""10,6""/>
+      <Setter Property=""Cursor"" Value=""Hand""/>
+      <Setter Property=""Template"">
+        <Setter.Value>
+          <ControlTemplate TargetType=""ComboBoxItem"">
+            <Border x:Name=""bd"" Background=""{TemplateBinding Background}"" Padding=""{TemplateBinding Padding}"">
+              <ContentPresenter/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property=""IsHighlighted"" Value=""True"">
+                <Setter TargetName=""bd"" Property=""Background"" Value=""#3A285C""/>
+              </Trigger>
+              <Trigger Property=""IsSelected"" Value=""True"">
+                <Setter TargetName=""bd"" Property=""Background"" Value=""#4D3182""/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key=""DarkComboBox"" TargetType=""ComboBox"">
+      <Setter Property=""MinHeight"" Value=""32""/>
+      <Setter Property=""Background"" Value=""#17171E""/>
+      <Setter Property=""Foreground"" Value=""#F0F0F8""/>
+      <Setter Property=""BorderBrush"" Value=""#3A3A4C""/>
+      <Setter Property=""BorderThickness"" Value=""1""/>
+      <Setter Property=""Padding"" Value=""10,5""/>
+      <Setter Property=""Cursor"" Value=""Hand""/>
+      <Setter Property=""Template"">
+        <Setter.Value>
+          <ControlTemplate TargetType=""ComboBox"">
+            <Grid MinHeight=""32"">
+              <ToggleButton x:Name=""ToggleButton"" Focusable=""False"" IsChecked=""{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"" ClickMode=""Press"">
+                <ToggleButton.Template>
+                  <ControlTemplate TargetType=""ToggleButton"">
+                    <Border x:Name=""bd"" MinHeight=""30"" Background=""#17171E"" BorderBrush=""#3A3A4C"" BorderThickness=""1"" CornerRadius=""5"">
+                      <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width=""*""/><ColumnDefinition Width=""28""/></Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column=""1"" Text=""▾"" Foreground=""#A8A8C0"" HorizontalAlignment=""Center"" VerticalAlignment=""Center"" FontSize=""12""/>
+                      </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property=""IsMouseOver"" Value=""True""><Setter TargetName=""bd"" Property=""BorderBrush"" Value=""#9146FF""/></Trigger>
+                      <Trigger Property=""IsChecked"" Value=""True""><Setter TargetName=""bd"" Property=""BorderBrush"" Value=""#9146FF""/></Trigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </ToggleButton.Template>
+              </ToggleButton>
+              <ContentPresenter IsHitTestVisible=""False"" Content=""{TemplateBinding SelectionBoxItem}"" ContentTemplate=""{TemplateBinding SelectionBoxItemTemplate}"" Margin=""10,4,26,4"" VerticalAlignment=""Center"" HorizontalAlignment=""Left""/>
+              <Popup IsOpen=""{TemplateBinding IsDropDownOpen}"" Placement=""Bottom"" AllowsTransparency=""True"" Focusable=""False"" PopupAnimation=""Slide"">
+                <Border MinWidth=""{TemplateBinding ActualWidth}"" MaxHeight=""240"" Background=""#1C1C23"" BorderBrush=""#52526B"" BorderThickness=""1"" CornerRadius=""6"" Margin=""0,2,0,0"" Padding=""2"">
+                  <ScrollViewer VerticalScrollBarVisibility=""Auto""><ItemsPresenter/></ScrollViewer>
+                </Border>
+              </Popup>
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style TargetType=""ListBoxItem"">
+      <Setter Property=""Foreground"" Value=""#D4D4E4""/>
+      <Setter Property=""Padding"" Value=""8,6""/>
+      <Setter Property=""Cursor"" Value=""Hand""/>
+      <Setter Property=""Template"">
+        <Setter.Value>
+          <ControlTemplate TargetType=""ListBoxItem"">
+            <Border x:Name=""bd"" Background=""Transparent"" CornerRadius=""4"" Padding=""{TemplateBinding Padding}"" Margin=""0,1"">
+              <ContentPresenter/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property=""IsMouseOver"" Value=""True""><Setter TargetName=""bd"" Property=""Background"" Value=""#282836""/></Trigger>
+              <Trigger Property=""IsSelected"" Value=""True"">
+                <Setter TargetName=""bd"" Property=""Background"" Value=""#3A285C""/>
+                <Setter Property=""Foreground"" Value=""#FFFFFF""/>
+                <Setter Property=""FontWeight"" Value=""SemiBold""/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style TargetType=""ScrollBar"">
+      <Setter Property=""Width"" Value=""8""/>
+      <Setter Property=""MinWidth"" Value=""8""/>
+      <Setter Property=""Background"" Value=""#15151C""/>
+      <Setter Property=""Template"">
+        <Setter.Value>
+          <ControlTemplate TargetType=""ScrollBar"">
+            <Border Background=""#15151C"" CornerRadius=""4"" Margin=""2,0,0,0"">
+              <Track x:Name=""PART_Track"" IsDirectionReversed=""True"">
+                <Track.Thumb>
+                  <Thumb>
+                    <Thumb.Template>
+                      <ControlTemplate TargetType=""Thumb"">
+                        <Border x:Name=""thumbBd"" Background=""#3A3A4E"" CornerRadius=""4""/>
+                        <ControlTemplate.Triggers>
+                          <Trigger Property=""IsMouseOver"" Value=""True""><Setter TargetName=""thumbBd"" Property=""Background"" Value=""#9146FF""/></Trigger>
+                        </ControlTemplate.Triggers>
+                      </ControlTemplate>
+                    </Thumb.Template>
+                  </Thumb>
+                </Track.Thumb>
+              </Track>
+            </Border>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
@@ -2984,7 +3282,7 @@ public class CPHInline
     <!-- Header -->
     <Border DockPanel.Dock=""Top"" Background=""{StaticResource BgHeader}"" BorderBrush=""{StaticResource BorderSubtle}"" BorderThickness=""0,0,0,1"" Padding=""16,12"">
       <StackPanel Orientation=""Horizontal"" VerticalAlignment=""Center"">
-        <TextBlock Text=""Heart Rate Settings"" FontSize=""15"" FontWeight=""Bold"" Foreground=""#F5F5FF"" VerticalAlignment=""Center""/>
+        <TextBlock Text=""❤️ Heart Rate Settings"" FontSize=""15"" FontWeight=""Bold"" Foreground=""#F5F5FF"" VerticalAlignment=""Center""/>
         <Border Background=""#2E2248"" BorderBrush=""#6B3FA0"" BorderThickness=""1"" CornerRadius=""10"" Padding=""8,2"" Margin=""10,0,0,0"">
           <TextBlock x:Name=""TxtVerBadge"" Text=""v1.0.0-dev"" Foreground=""#C49BFF"" FontSize=""11"" FontWeight=""SemiBold""/>
         </Border>
@@ -3008,12 +3306,12 @@ public class CPHInline
       <DockPanel LastChildFill=""False"">
         <StackPanel DockPanel.Dock=""Left"" Orientation=""Horizontal"" VerticalAlignment=""Center"">
           <Ellipse Width=""8"" Height=""8"" Fill=""#22C55E"" Margin=""0,0,8,0""/>
-          <TextBlock x:Name=""TxtFooterStatus"" Text=""Bereit • settings.json"" Foreground=""#9A9AB0"" FontSize=""12""/>
+          <TextBlock x:Name=""TxtFooterStatus"" Text=""Bereit • data\settings.json"" Foreground=""#9A9AB0"" FontSize=""12""/>
         </StackPanel>
         <StackPanel DockPanel.Dock=""Right"" Orientation=""Horizontal"">
-          <Button x:Name=""BtnDefaults"" Content=""Standardwerte"" Style=""{StaticResource DarkButton}"" Margin=""0,0,8,0""/>
+          <Button x:Name=""BtnDefaults"" Content=""↺ Standardwerte"" Style=""{StaticResource DarkButton}"" Margin=""0,0,8,0""/>
           <Button x:Name=""BtnCancel"" Content=""Abbrechen"" Style=""{StaticResource DarkButton}"" Margin=""0,0,8,0""/>
-          <Button x:Name=""BtnSave"" Content=""Speichern"" Style=""{StaticResource PrimaryButton}""/>
+          <Button x:Name=""BtnSave"" Content=""💾 Speichern"" Style=""{StaticResource PrimaryButton}""/>
         </StackPanel>
       </DockPanel>
     </Border>
@@ -3027,10 +3325,10 @@ public class CPHInline
           <RowDefinition Height=""*""/>
         </Grid.RowDefinitions>
         <WrapPanel Grid.Row=""0"">
-          <Button x:Name=""Tab1SubBtn0"" Content=""Sensoren &amp; ANT+"" Style=""{StaticResource DarkButton}"" Margin=""0,0,8,0""/>
-          <Button x:Name=""Tab1SubBtn1"" Content=""Zonen &amp; Alerts"" Style=""{StaticResource DarkButton}"" Margin=""0,0,8,0""/>
-          <Button x:Name=""Tab1SubBtn2"" Content=""Live-Simulator"" Style=""{StaticResource DarkButton}"" Margin=""0,0,8,0""/>
-          <Button x:Name=""Tab1SubBtn3"" Content=""Erweitert (Variablen)"" Style=""{StaticResource DarkButton}""/>
+          <Button x:Name=""Tab1SubBtn0"" Content=""❤️ Sensoren &amp; ANT+"" Style=""{StaticResource DarkButton}"" Margin=""0,0,8,0""/>
+          <Button x:Name=""Tab1SubBtn1"" Content=""⚡ Zonen &amp; Alerts"" Style=""{StaticResource DarkButton}"" Margin=""0,0,8,0""/>
+          <Button x:Name=""Tab1SubBtn2"" Content=""🧪 Live-Simulator"" Style=""{StaticResource DarkButton}"" Margin=""0,0,8,0""/>
+          <Button x:Name=""Tab1SubBtn3"" Content=""🔧 Erweitert (Variablen)"" Style=""{StaticResource DarkButton}""/>
         </WrapPanel>
         <!-- Sub-Tab 1.0: Sensoren & ANT+ -->
         <ScrollViewer x:Name=""Tab1SubPanel0"" Grid.Row=""2"" VerticalScrollBarVisibility=""Auto"">
@@ -3042,18 +3340,18 @@ public class CPHInline
             </Grid.ColumnDefinitions>
             <Border Grid.Column=""0"" Style=""{StaticResource CardStyle}"">
               <StackPanel>
-                <TextBlock Text=""GESPEICHERTE ANT+ SENSOREN (BIS ZU 8)"" FontWeight=""Bold"" Foreground=""#C49BFF"" Margin=""0,0,0,8""/>
-                <ListBox x:Name=""ListSensors"" Height=""170"" Background=""#17171E"" Foreground=""#F0F0F8"" BorderBrush=""#3A3A4C"" Margin=""0,0,0,8""/>
-                <WrapPanel Margin=""0,0,0,8"">
+                <TextBlock Text=""❤️ GESPEICHERTE ANT+ SENSOREN (BIS ZU 8)"" Style=""{StaticResource CardTitleStyle}""/>
+                <ListBox x:Name=""ListSensors"" Height=""180"" Background=""#17171E"" Foreground=""#F0F0F8"" BorderBrush=""#3A3A4C"" Margin=""0,0,0,10""/>
+                <WrapPanel Margin=""0,0,0,10"">
                   <Button x:Name=""BtnScanSensor"" Content=""+ Scannen"" Style=""{StaticResource PrimaryButton}"" Margin=""0,0,6,6""/>
                   <Button x:Name=""BtnConnSensor"" Content=""Verbinden"" Style=""{StaticResource GreenButton}"" Margin=""0,0,6,6""/>
                   <Button x:Name=""BtnDiscSensor"" Content=""Trennen"" Style=""{StaticResource DarkButton}"" Margin=""0,0,6,6""/>
-                  <Button x:Name=""BtnPrimarySensor"" Content=""Primary"" Style=""{StaticResource AmberButton}"" Margin=""0,0,6,6""/>
+                  <Button x:Name=""BtnPrimarySensor"" Content=""★ Primary"" Style=""{StaticResource AmberButton}"" Margin=""0,0,6,6""/>
                   <Button x:Name=""BtnDelSensor"" Content=""Löschen"" Style=""{StaticResource DangerButton}"" Margin=""0,0,0,6""/>
                 </WrapPanel>
-                <TextBlock Text=""Neuen Sensor manuell anlegen (Name / ANT+ ID):"" Foreground=""#9A9AB0"" FontSize=""11.5"" Margin=""0,4,0,4""/>
+                <TextBlock Text=""Neuen Sensor manuell anlegen (Name / ANT+ ID):"" Style=""{StaticResource HintStyle}"" Margin=""0,4,0,6""/>
                 <StackPanel Orientation=""Horizontal"">
-                  <TextBox x:Name=""TxtNewSensorName"" Width=""150"" Style=""{StaticResource DarkTextBox}"" Margin=""0,0,6,0""/>
+                  <TextBox x:Name=""TxtNewSensorName"" Width=""155"" Style=""{StaticResource DarkTextBox}"" Margin=""0,0,6,0""/>
                   <TextBox x:Name=""TxtNewSensorId"" Width=""90"" Style=""{StaticResource DarkTextBox}"" Margin=""0,0,6,0""/>
                   <Button x:Name=""BtnAddSensor"" Content=""Hinzufügen"" Style=""{StaticResource DarkButton}""/>
                 </StackPanel>
@@ -3061,20 +3359,20 @@ public class CPHInline
             </Border>
             <Border Grid.Column=""2"" Style=""{StaticResource CardStyle}"">
               <StackPanel>
-                <TextBlock Text=""ANT+ STICK, NETWORK KEY &amp; BRIDGE"" FontWeight=""Bold"" Foreground=""#C49BFF"" Margin=""0,0,0,8""/>
-                <TextBlock x:Name=""TxtDllStatus"" Text=""SDK-DLLs: prüfe..."" Foreground=""#9A9AB0"" FontSize=""11.5"" Margin=""0,0,0,8""/>
-                <TextBlock Text=""USB-Stick Index:"" Foreground=""#9A9AB0"" FontSize=""11.5""/>
-                <TextBox x:Name=""TxtUsbIndex"" Style=""{StaticResource DarkTextBox}"" Margin=""0,2,0,8""/>
-                <TextBlock Text=""Min. Update-Intervall (ms):"" Foreground=""#9A9AB0"" FontSize=""11.5""/>
-                <TextBox x:Name=""TxtMinInterval"" Style=""{StaticResource DarkTextBox}"" Margin=""0,2,0,8""/>
-                <TextBlock Text=""WebSocket Event-Name:"" Foreground=""#9A9AB0"" FontSize=""11.5""/>
-                <TextBox x:Name=""TxtWsEvent"" Style=""{StaticResource DarkTextBox}"" Margin=""0,2,0,8""/>
-                <CheckBox x:Name=""ChkAutoReconnect"" Content=""Auto-Reconnect bei Verbindungsverlust"" Style=""{StaticResource DarkCheckBox}"" Margin=""0,4,0,4""/>
-                <CheckBox x:Name=""ChkWsBroadcast"" Content=""WebSocket-Broadcast aktivieren"" Style=""{StaticResource DarkCheckBox}"" Margin=""0,4,0,10""/>
-                <TextBlock Text=""ANT+ Network Key (Hex, lokal DPAPI-verschlüsselt):"" Foreground=""#9A9AB0"" FontSize=""11.5""/>
+                <TextBlock Text=""📡 ANT+ STICK, NETWORK KEY &amp; BRIDGE"" Style=""{StaticResource CardTitleStyle}""/>
+                <TextBlock x:Name=""TxtDllStatus"" Text=""SDK-DLLs: prüfe..."" Style=""{StaticResource HintStyle}"" Margin=""0,0,0,10""/>
+                <TextBlock Text=""USB-Stick Index:"" Style=""{StaticResource HintStyle}""/>
+                <TextBox x:Name=""TxtUsbIndex"" Style=""{StaticResource DarkTextBox}"" Margin=""0,3,0,8""/>
+                <TextBlock Text=""Min. Update-Intervall (ms):"" Style=""{StaticResource HintStyle}""/>
+                <TextBox x:Name=""TxtMinInterval"" Style=""{StaticResource DarkTextBox}"" Margin=""0,3,0,8""/>
+                <TextBlock Text=""WebSocket Event-Name:"" Style=""{StaticResource HintStyle}""/>
+                <TextBox x:Name=""TxtWsEvent"" Style=""{StaticResource DarkTextBox}"" Margin=""0,3,0,10""/>
+                <CheckBox x:Name=""ChkAutoReconnect"" Content=""Auto-Reconnect bei Verbindungsverlust"" Style=""{StaticResource DarkCheckBox}"" Margin=""0,4,0,6""/>
+                <CheckBox x:Name=""ChkWsBroadcast"" Content=""WebSocket-Broadcast aktivieren"" Style=""{StaticResource DarkCheckBox}"" Margin=""0,4,0,12""/>
+                <TextBlock Text=""ANT+ Network Key (Hex, lokal DPAPI-verschlüsselt):"" Style=""{StaticResource HintStyle}""/>
                 <StackPanel Orientation=""Horizontal"" Margin=""0,4,0,0"">
-                  <PasswordBox x:Name=""PwdAntKey"" Width=""220"" Style=""{StaticResource DarkPasswordBox}"" Margin=""0,0,8,0""/>
-                  <Button x:Name=""BtnSaveAntKey"" Content=""Key speichern"" Style=""{StaticResource GreenButton}""/>
+                  <PasswordBox x:Name=""PwdAntKey"" Width=""230"" Style=""{StaticResource DarkPasswordBox}"" Margin=""0,0,8,0""/>
+                  <Button x:Name=""BtnSaveAntKey"" Content=""🔒 Key speichern"" Style=""{StaticResource GreenButton}""/>
                 </StackPanel>
               </StackPanel>
             </Border>
@@ -3090,25 +3388,25 @@ public class CPHInline
             </Grid.ColumnDefinitions>
             <Border Grid.Column=""0"" Style=""{StaticResource CardStyle}"">
               <StackPanel>
-                <TextBlock Text=""HERZFREQUENZZONEN &amp; COOLDOWNS"" FontWeight=""Bold"" Foreground=""#C49BFF"" Margin=""0,0,0,8""/>
-                <TextBlock Text=""Normal ab (BPM):"" Foreground=""#9A9AB0""/><TextBox x:Name=""TxtZoneNormal"" Style=""{StaticResource DarkTextBox}"" Margin=""0,2,0,6""/>
-                <TextBlock Text=""Elevated ab (BPM):"" Foreground=""#9A9AB0""/><TextBox x:Name=""TxtZoneElevated"" Style=""{StaticResource DarkTextBox}"" Margin=""0,2,0,6""/>
-                <TextBlock Text=""High ab (BPM):"" Foreground=""#9A9AB0""/><TextBox x:Name=""TxtZoneHigh"" Style=""{StaticResource DarkTextBox}"" Margin=""0,2,0,6""/>
-                <TextBlock Text=""Alert-Schwellenwert (BPM):"" Foreground=""#9A9AB0""/><TextBox x:Name=""TxtAlertThreshold"" Style=""{StaticResource DarkTextBox}"" Margin=""0,2,0,6""/>
-                <TextBlock Text=""Zonen-Cooldown (Sekunden):"" Foreground=""#9A9AB0""/><TextBox x:Name=""TxtZoneCooldown"" Style=""{StaticResource DarkTextBox}"" Margin=""0,2,0,6""/>
-                <TextBlock Text=""Threshold-Cooldown (Sekunden):"" Foreground=""#9A9AB0""/><TextBox x:Name=""TxtThresholdCooldown"" Style=""{StaticResource DarkTextBox}""/>
+                <TextBlock Text=""⚡ HERZFREQUENZZONEN &amp; COOLDOWNS"" Style=""{StaticResource CardTitleStyle}""/>
+                <TextBlock Text=""Normal ab (BPM):"" Style=""{StaticResource HintStyle}""/><TextBox x:Name=""TxtZoneNormal"" Style=""{StaticResource DarkTextBox}"" Margin=""0,3,0,6""/>
+                <TextBlock Text=""Elevated ab (BPM):"" Style=""{StaticResource HintStyle}""/><TextBox x:Name=""TxtZoneElevated"" Style=""{StaticResource DarkTextBox}"" Margin=""0,3,0,6""/>
+                <TextBlock Text=""High ab (BPM):"" Style=""{StaticResource HintStyle}""/><TextBox x:Name=""TxtZoneHigh"" Style=""{StaticResource DarkTextBox}"" Margin=""0,3,0,6""/>
+                <TextBlock Text=""Alert-Schwellenwert (BPM):"" Style=""{StaticResource HintStyle}""/><TextBox x:Name=""TxtAlertThreshold"" Style=""{StaticResource DarkTextBox}"" Margin=""0,3,0,6""/>
+                <TextBlock Text=""Zonen-Cooldown (Sekunden):"" Style=""{StaticResource HintStyle}""/><TextBox x:Name=""TxtZoneCooldown"" Style=""{StaticResource DarkTextBox}"" Margin=""0,3,0,6""/>
+                <TextBlock Text=""Threshold-Cooldown (Sekunden):"" Style=""{StaticResource HintStyle}""/><TextBox x:Name=""TxtThresholdCooldown"" Style=""{StaticResource DarkTextBox}""/>
               </StackPanel>
             </Border>
             <Border Grid.Column=""2"" Style=""{StaticResource CardStyle}"">
               <StackPanel>
-                <TextBlock Text=""FOLGE-ACTIONS &amp; GLOBAL-VARIABLEN"" FontWeight=""Bold"" Foreground=""#C49BFF"" Margin=""0,0,0,8""/>
-                <TextBlock Text=""Action OnHeartRateUpdated:"" Foreground=""#9A9AB0""/><TextBox x:Name=""TxtActionUpdated"" Style=""{StaticResource DarkTextBox}"" Margin=""0,2,0,6""/>
-                <TextBlock Text=""Action OnHeartRateZoneChanged:"" Foreground=""#9A9AB0""/><TextBox x:Name=""TxtActionZone"" Style=""{StaticResource DarkTextBox}"" Margin=""0,2,0,6""/>
-                <TextBlock Text=""Action OnHeartRateThresholdReached:"" Foreground=""#9A9AB0""/><TextBox x:Name=""TxtActionThreshold"" Style=""{StaticResource DarkTextBox}"" Margin=""0,2,0,8""/>
-                <TextBlock Text=""GlobalVar BPM:"" Foreground=""#9A9AB0""/><TextBox x:Name=""TxtVarBpm"" Style=""{StaticResource DarkTextBox}"" Margin=""0,2,0,4""/>
-                <TextBlock Text=""GlobalVar Connected:"" Foreground=""#9A9AB0""/><TextBox x:Name=""TxtVarConnected"" Style=""{StaticResource DarkTextBox}"" Margin=""0,2,0,4""/>
-                <TextBlock Text=""GlobalVar Zone:"" Foreground=""#9A9AB0""/><TextBox x:Name=""TxtVarZone"" Style=""{StaticResource DarkTextBox}"" Margin=""0,2,0,4""/>
-                <TextBlock Text=""GlobalVar LastUpdate:"" Foreground=""#9A9AB0""/><TextBox x:Name=""TxtVarLastUpdate"" Style=""{StaticResource DarkTextBox}""/>
+                <TextBlock Text=""🔗 FOLGE-ACTIONS &amp; GLOBAL-VARIABLEN"" Style=""{StaticResource CardTitleStyle}""/>
+                <TextBlock Text=""Action OnHeartRateUpdated:"" Style=""{StaticResource HintStyle}""/><TextBox x:Name=""TxtActionUpdated"" Style=""{StaticResource DarkTextBox}"" Margin=""0,3,0,6""/>
+                <TextBlock Text=""Action OnHeartRateZoneChanged:"" Style=""{StaticResource HintStyle}""/><TextBox x:Name=""TxtActionZone"" Style=""{StaticResource DarkTextBox}"" Margin=""0,3,0,6""/>
+                <TextBlock Text=""Action OnHeartRateThresholdReached:"" Style=""{StaticResource HintStyle}""/><TextBox x:Name=""TxtActionThreshold"" Style=""{StaticResource DarkTextBox}"" Margin=""0,3,0,8""/>
+                <TextBlock Text=""GlobalVar BPM:"" Style=""{StaticResource HintStyle}""/><TextBox x:Name=""TxtVarBpm"" Style=""{StaticResource DarkTextBox}"" Margin=""0,3,0,4""/>
+                <TextBlock Text=""GlobalVar Connected:"" Style=""{StaticResource HintStyle}""/><TextBox x:Name=""TxtVarConnected"" Style=""{StaticResource DarkTextBox}"" Margin=""0,3,0,4""/>
+                <TextBlock Text=""GlobalVar Zone:"" Style=""{StaticResource HintStyle}""/><TextBox x:Name=""TxtVarZone"" Style=""{StaticResource DarkTextBox}"" Margin=""0,3,0,4""/>
+                <TextBlock Text=""GlobalVar LastUpdate:"" Style=""{StaticResource HintStyle}""/><TextBox x:Name=""TxtVarLastUpdate"" Style=""{StaticResource DarkTextBox}""/>
               </StackPanel>
             </Border>
           </Grid>
@@ -3116,25 +3414,25 @@ public class CPHInline
         <!-- Sub-Tab 1.2: Live-Simulator -->
         <Border x:Name=""Tab1SubPanel2"" Grid.Row=""2"" Visibility=""Collapsed"" Style=""{StaticResource CardStyle}"">
           <StackPanel>
-            <TextBlock Text=""LIVE-SIMULATOR &amp; MONITOR-STEUERUNG"" FontWeight=""Bold"" Foreground=""#C49BFF"" Margin=""0,0,0,12""/>
-            <StackPanel Orientation=""Horizontal"" Margin=""0,0,0,12"">
-              <Button x:Name=""BtnStartMonitor"" Content=""ANT+ Monitor starten"" Style=""{StaticResource GreenButton}"" Margin=""0,0,8,0""/>
-              <Button x:Name=""BtnStopMonitor"" Content=""ANT+ Monitor stoppen"" Style=""{StaticResource DangerButton}""/>
+            <TextBlock Text=""🧪 LIVE-SIMULATOR &amp; MONITOR-STEUERUNG"" Style=""{StaticResource CardTitleStyle}""/>
+            <StackPanel Orientation=""Horizontal"" Margin=""0,0,0,16"">
+              <Button x:Name=""BtnStartMonitor"" Content=""▶ ANT+ Monitor starten"" Style=""{StaticResource GreenButton}"" Margin=""0,0,8,0""/>
+              <Button x:Name=""BtnStopMonitor"" Content=""■ ANT+ Monitor stoppen"" Style=""{StaticResource DangerButton}""/>
             </StackPanel>
-            <TextBlock x:Name=""TxtSimBpmVal"" Text=""98 BPM"" FontSize=""22"" FontWeight=""Bold"" Margin=""0,0,0,6""/>
-            <Slider x:Name=""SldSimBpm"" Minimum=""45"" Maximum=""195"" Value=""98"" Width=""360"" HorizontalAlignment=""Left"" Margin=""0,0,0,12""/>
-            <Button x:Name=""BtnSimSend"" Content=""Test-BPM an Streamer.bot &amp; Overlay senden"" Style=""{StaticResource PrimaryButton}"" HorizontalAlignment=""Left""/>
+            <TextBlock x:Name=""TxtSimBpmVal"" Text=""98 BPM"" FontSize=""24"" FontWeight=""Bold"" Foreground=""#F5F5FF"" Margin=""0,0,0,6""/>
+            <Slider x:Name=""SldSimBpm"" Style=""{StaticResource PurpleSlider}"" Value=""98"" Width=""380"" HorizontalAlignment=""Left"" Margin=""0,0,0,14""/>
+            <Button x:Name=""BtnSimSend"" Content=""🚀 Test-BPM an Streamer.bot &amp; Overlay senden"" Style=""{StaticResource PrimaryButton}"" HorizontalAlignment=""Left""/>
           </StackPanel>
         </Border>
         <!-- Sub-Tab 1.3: Erweitert (Variablen) -->
         <Border x:Name=""Tab1SubPanel3"" Grid.Row=""2"" Visibility=""Collapsed"" Style=""{StaticResource CardStyle}"">
           <StackPanel>
-            <TextBlock Text=""LIVE GLOBAL-VARIABLEN EDITOR"" FontWeight=""Bold"" Foreground=""#C49BFF"" Margin=""0,0,0,8""/>
-            <ListBox x:Name=""ListPluginVars"" Height=""220"" Background=""#17171E"" Foreground=""#F0F0F8"" BorderBrush=""#3A3A4C"" Margin=""0,0,0,8""/>
+            <TextBlock Text=""🔧 LIVE GLOBAL-VARIABLEN EDITOR"" Style=""{StaticResource CardTitleStyle}""/>
+            <ListBox x:Name=""ListPluginVars"" Height=""240"" Background=""#17171E"" Foreground=""#F0F0F8"" BorderBrush=""#3A3A4C"" Margin=""0,0,0,10""/>
             <StackPanel Orientation=""Horizontal"">
-              <TextBox x:Name=""TxtVarValue"" Width=""260"" Style=""{StaticResource DarkTextBox}"" Margin=""0,0,8,0""/>
-              <Button x:Name=""BtnVarApply"" Content=""Wert setzen"" Style=""{StaticResource PrimaryButton}"" Margin=""0,0,8,0""/>
-              <Button x:Name=""BtnVarReload"" Content=""Live laden"" Style=""{StaticResource DarkButton}""/>
+              <TextBox x:Name=""TxtVarValue"" Width=""280"" Style=""{StaticResource DarkTextBox}"" Margin=""0,0,8,0""/>
+              <Button x:Name=""BtnVarApply"" Content=""💾 Wert setzen"" Style=""{StaticResource PrimaryButton}"" Margin=""0,0,8,0""/>
+              <Button x:Name=""BtnVarReload"" Content=""🔄 Live laden"" Style=""{StaticResource DarkButton}""/>
             </StackPanel>
           </StackPanel>
         </Border>
@@ -3142,17 +3440,18 @@ public class CPHInline
       <!-- TAB 2: Sprache & Texte -->
       <Border x:Name=""TabPanel1"" Visibility=""Collapsed"" Style=""{StaticResource CardStyle}"">
         <StackPanel>
-          <TextBlock Text=""SPRACHE &amp; CHAT-TEXTE"" FontWeight=""Bold"" Foreground=""#C49BFF"" Margin=""0,0,0,10""/>
-          <ComboBox x:Name=""CmbLanguage"" Style=""{StaticResource DarkComboBox}"" Width=""260"" HorizontalAlignment=""Left"">
-            <ComboBoxItem Content=""Deutsch (de)"" Tag=""de""/>
-            <ComboBoxItem Content=""English (en)"" Tag=""en""/>
-            <ComboBoxItem Content=""Español (es)"" Tag=""es""/>
-            <ComboBoxItem Content=""Français (fr)"" Tag=""fr""/>
-            <ComboBoxItem Content=""Português (pt-br)"" Tag=""pt-br""/>
-            <ComboBoxItem Content=""Türkçe (tr)"" Tag=""tr""/>
-            <ComboBoxItem Content=""Nederlands (nl)"" Tag=""nl""/>
-            <ComboBoxItem Content=""Polski (pl)"" Tag=""pl""/>
-            <ComboBoxItem Content=""Custom"" Tag=""custom""/>
+          <TextBlock Text=""🌍 SPRACHE &amp; CHAT-TEXTE"" Style=""{StaticResource CardTitleStyle}""/>
+          <TextBlock Text=""Wähle die Sprache für Chat- und Update-Meldungen:"" Style=""{StaticResource HintStyle}"" Margin=""0,0,0,8""/>
+          <ComboBox x:Name=""CmbLanguage"" Style=""{StaticResource DarkComboBox}"" Width=""280"" HorizontalAlignment=""Left"">
+            <ComboBoxItem Content=""🇩🇪 Deutsch (de)"" Tag=""de""/>
+            <ComboBoxItem Content=""🇬🇧 English (en)"" Tag=""en""/>
+            <ComboBoxItem Content=""🇪🇸 Español (es)"" Tag=""es""/>
+            <ComboBoxItem Content=""🇫🇷 Français (fr)"" Tag=""fr""/>
+            <ComboBoxItem Content=""🇧🇷 Português (pt-br)"" Tag=""pt-br""/>
+            <ComboBoxItem Content=""🇹🇷 Türkçe (tr)"" Tag=""tr""/>
+            <ComboBoxItem Content=""🇳🇱 Nederlands (nl)"" Tag=""nl""/>
+            <ComboBoxItem Content=""🇵🇱 Polski (pl)"" Tag=""pl""/>
+            <ComboBoxItem Content=""✏️ Custom"" Tag=""custom""/>
           </ComboBox>
         </StackPanel>
       </Border>
@@ -3165,16 +3464,20 @@ public class CPHInline
         </Grid.ColumnDefinitions>
         <Border Grid.Column=""0"" Style=""{StaticResource CardStyle}"">
           <StackPanel>
-            <TextBlock Text=""UPDATE-KANAL &amp; AUTOMATIK"" FontWeight=""Bold"" Foreground=""#C49BFF"" Margin=""0,0,0,10""/>
-            <RadioButton x:Name=""RbChanStable"" Content=""Stable (Empfohlen)"" Style=""{StaticResource DarkRadio}"" Margin=""0,0,0,8""/>
-            <RadioButton x:Name=""RbChanDev"" Content=""Dev (Vorabversionen)"" Style=""{StaticResource DarkRadio}"" Margin=""0,0,0,14""/>
+            <TextBlock Text=""📡 UPDATE-KANAL &amp; AUTOMATIK"" Style=""{StaticResource CardTitleStyle}""/>
+            <Border Background=""#191922"" BorderBrush=""#323242"" BorderThickness=""1"" CornerRadius=""6"" Padding=""12,10"" Margin=""0,0,0,8"">
+              <RadioButton x:Name=""RbChanStable"" Content=""Stable (Offizielle Releases — Empfohlen)"" Style=""{StaticResource DarkRadio}""/>
+            </Border>
+            <Border Background=""#191922"" BorderBrush=""#323242"" BorderThickness=""1"" CornerRadius=""6"" Padding=""12,10"" Margin=""0,0,0,14"">
+              <RadioButton x:Name=""RbChanDev"" Content=""Dev (Neueste Vorabversionen vom dev-Branch)"" Style=""{StaticResource DarkRadio}""/>
+            </Border>
             <CheckBox x:Name=""ChkAutoUpdate"" Content=""Beim Start automatisch nach Updates suchen"" Style=""{StaticResource DarkCheckBox}"" Margin=""0,0,0,8""/>
             <CheckBox x:Name=""ChkUpdateNotify"" Content=""Bei neuem Update im Chat benachrichtigen"" Style=""{StaticResource DarkCheckBox}""/>
           </StackPanel>
         </Border>
         <Border Grid.Column=""2"" Style=""{StaticResource CardStyle}"">
           <StackPanel>
-            <TextBlock Text=""UPDATE-STEUERUNG"" FontWeight=""Bold"" Foreground=""#C49BFF"" Margin=""0,0,0,10""/>
+            <TextBlock Text=""🚀 UPDATE-STEUERUNG"" Style=""{StaticResource CardTitleStyle}""/>
             <Border x:Name=""BdUpdBanner"" Background=""#2E2414"" BorderBrush=""#F59E0B"" BorderThickness=""1"" CornerRadius=""6"" Padding=""12"" Margin=""0,0,0,12"">
               <StackPanel>
                 <TextBlock Text=""Installierte Version:"" Foreground=""#9A9AB0"" FontSize=""11""/>
@@ -3183,10 +3486,10 @@ public class CPHInline
                 <TextBlock x:Name=""TxtUpdBannerStatus"" Text=""Prüfe GitHub..."" FontSize=""12"" Margin=""0,4,0,0""/>
               </StackPanel>
             </Border>
-            <Button x:Name=""BtnCheckNow"" Content=""Jetzt prüfen"" Style=""{StaticResource DarkButton}"" Margin=""0,0,0,6""/>
-            <Button x:Name=""BtnDlUpdate"" Content=""Update herunterladen"" Style=""{StaticResource PrimaryButton}"" Margin=""0,0,0,6""/>
-            <Button x:Name=""BtnRollback"" Content=""Rollback auf Stable"" Style=""{StaticResource AmberButton}"" Margin=""0,0,0,6""/>
-            <Button x:Name=""BtnOpenUpdDir"" Content=""Updates-Ordner öffnen"" Style=""{StaticResource DarkButton}""/>
+            <Button x:Name=""BtnCheckNow"" Content=""🔍 Jetzt auf Updates prüfen"" Style=""{StaticResource DarkButton}"" Margin=""0,0,0,6""/>
+            <Button x:Name=""BtnDlUpdate"" Content=""⬇ Update herunterladen &amp; kopieren"" Style=""{StaticResource PrimaryButton}"" Margin=""0,0,0,6""/>
+            <Button x:Name=""BtnRollback"" Content=""⏪ Rollback auf Stable"" Style=""{StaticResource AmberButton}"" Margin=""0,0,0,6""/>
+            <Button x:Name=""BtnOpenUpdDir"" Content=""📂 Updates-Ordner öffnen"" Style=""{StaticResource DarkButton}""/>
           </StackPanel>
         </Border>
       </Grid>
@@ -3199,32 +3502,47 @@ public class CPHInline
         </Grid.ColumnDefinitions>
         <Border Grid.Column=""0"" Style=""{StaticResource CardStyle}"">
           <StackPanel>
-            <TextBlock Text=""LIVE-STATUS &amp; WARTUNG"" FontWeight=""Bold"" Foreground=""#C49BFF"" Margin=""0,0,0,10""/>
-            <TextBlock x:Name=""TxtLiveStatus"" Text=""Monitor: GESTOPPT"" Margin=""0,0,0,14""/>
-            <Button x:Name=""BtnReloadSettings"" Content=""settings.json von Disk neu laden"" Style=""{StaticResource DarkButton}"" Margin=""0,0,0,8""/>
-            <Button x:Name=""BtnOpenGitHub"" Content=""GitHub-Repository öffnen"" Style=""{StaticResource DarkButton}""/>
+            <DockPanel LastChildFill=""False"" Margin=""0,0,0,10"">
+              <TextBlock DockPanel.Dock=""Left"" Text=""📡 LIVE-STATUS &amp; WARTUNG"" Style=""{StaticResource CardTitleStyle}"" Margin=""0""/>
+              <StackPanel DockPanel.Dock=""Right"" Orientation=""Horizontal"" VerticalAlignment=""Center"">
+                <Ellipse Width=""8"" Height=""8"" Fill=""#22C55E"" Margin=""0,0,6,0""/>
+                <TextBlock Text=""BEREIT"" Foreground=""#4ADE80"" FontWeight=""Bold"" FontSize=""11.5""/>
+              </StackPanel>
+            </DockPanel>
+            <Border Background=""#17171E"" BorderBrush=""#323242"" BorderThickness=""1"" CornerRadius=""6"" Padding=""12"" Margin=""0,0,0,14"">
+              <TextBlock x:Name=""TxtLiveStatus"" Text=""Monitor: GESTOPPT"" Foreground=""#E0E0F0"" TextWrapping=""Wrap""/>
+            </Border>
+            <Button x:Name=""BtnReloadSettings"" Content=""🔄 settings.json von Disk neu laden"" Style=""{StaticResource DarkButton}"" Margin=""0,0,0,8""/>
+            <Button x:Name=""BtnOpenGitHub"" Content=""🌐 GitHub-Repository öffnen"" Style=""{StaticResource DarkButton}""/>
           </StackPanel>
         </Border>
         <Border Grid.Column=""2"" Style=""{StaticResource CardStyle}"">
-          <StackPanel>
-            <TextBlock Text=""DIAGNOSE, DEBUG &amp; ABLAGE"" FontWeight=""Bold"" Foreground=""#C49BFF"" Margin=""0,0,0,10""/>
-            <CheckBox x:Name=""ChkDebug"" Content=""Erweitertes Debug-Logging aktivieren"" Style=""{StaticResource DarkCheckBox}"" Margin=""0,0,0,14""/>
-            <WrapPanel>
-              <Button x:Name=""BtnOpenPluginDir"" Content=""Plugin-Ordner"" Style=""{StaticResource DarkButton}"" Margin=""0,0,8,8""/>
-              <Button x:Name=""BtnOpenDataDir"" Content=""Data-Ordner"" Style=""{StaticResource DarkButton}"" Margin=""0,0,8,8""/>
-              <Button x:Name=""BtnOpenBackupsDir"" Content=""Backups-Ordner"" Style=""{StaticResource DarkButton}"" Margin=""0,0,8,8""/>
-              <Button x:Name=""BtnMigrate"" Content=""Legacy-Migration"" Style=""{StaticResource AmberButton}"" Margin=""0,0,0,8""/>
-            </WrapPanel>
-          </StackPanel>
+          <DockPanel LastChildFill=""True"">
+            <UniformGrid DockPanel.Dock=""Bottom"" Columns=""2"" Margin=""0,12,0,0"">
+              <Button x:Name=""BtnOpenPluginDir"" Content=""📂 Plugin-Ordner"" Style=""{StaticResource DarkButton}"" Margin=""0,0,6,6""/>
+              <Button x:Name=""BtnOpenDataDir"" Content=""📁 Data-Ordner"" Style=""{StaticResource DarkButton}"" Margin=""6,0,0,6""/>
+              <Button x:Name=""BtnOpenBackupsDir"" Content=""🗂️ Backups-Ordner"" Style=""{StaticResource DarkButton}"" Margin=""0,6,6,0""/>
+              <Button x:Name=""BtnMigrate"" Content=""📋 Legacy-Migration"" Style=""{StaticResource AmberButton}"" Margin=""6,6,0,0""/>
+            </UniformGrid>
+            <StackPanel>
+              <TextBlock Text=""🛠️ DIAGNOSE, DEBUG &amp; ABLAGE"" Style=""{StaticResource CardTitleStyle}""/>
+              <CheckBox x:Name=""ChkDebug"" Content=""Erweitertes Debug-Logging im Streamer.bot-Log aktivieren"" Style=""{StaticResource DarkCheckBox}"" Margin=""0,0,0,12""/>
+              <Border Background=""#17171E"" BorderBrush=""#323242"" BorderThickness=""1"" CornerRadius=""6"" Padding=""12"">
+                <TextBlock Text=""💾 Einheitliche Plugin-Ablagestruktur:&#x0a;• data\settings.json (Einstellungen)&#x0a;• data\backups\ (Auto-Backups, letzte 10)&#x0a;• data\ant_network_key.txt (DPAPI-Secret)&#x0a;• lib\ (Dynastream ANT+ SDK DLLs)&#x0a;• updates\ (Downloads)"" Style=""{StaticResource HintStyle}""/>
+              </Border>
+            </StackPanel>
+          </DockPanel>
         </Border>
       </Grid>
       <!-- TAB 5: Changelog -->
       <Border x:Name=""TabPanel4"" Visibility=""Collapsed"" Style=""{StaticResource CardStyle}"">
-        <StackPanel>
-          <TextBlock Text=""CHANGELOG (GITHUB)"" FontWeight=""Bold"" Foreground=""#C49BFF"" Margin=""0,0,0,8""/>
-          <Button x:Name=""BtnReloadChangelog"" Content=""Changelog laden"" Style=""{StaticResource DarkButton}"" HorizontalAlignment=""Left"" Margin=""0,0,0,8""/>
-          <ListBox x:Name=""ListChangelog"" Height=""340"" Background=""#17171E"" Foreground=""#F0F0F8"" BorderBrush=""#3A3A4C""/>
-        </StackPanel>
+        <DockPanel LastChildFill=""True"">
+          <DockPanel DockPanel.Dock=""Top"" LastChildFill=""False"" Margin=""0,0,0,10"">
+            <TextBlock DockPanel.Dock=""Left"" Text=""📜 CHANGELOG (GITHUB)"" Style=""{StaticResource CardTitleStyle}"" Margin=""0""/>
+            <Button x:Name=""BtnReloadChangelog"" DockPanel.Dock=""Right"" Content=""🔄 Changelog laden"" Style=""{StaticResource DarkButton}""/>
+          </DockPanel>
+          <ListBox x:Name=""ListChangelog"" Background=""#17171E"" Foreground=""#F0F0F8"" BorderBrush=""#3A3A4C""/>
+        </DockPanel>
       </Border>
     </Grid>
   </DockPanel>
