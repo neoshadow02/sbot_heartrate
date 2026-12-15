@@ -60,4 +60,4 @@ Standardmäßig gepflegte persistente Global Variables (alle Namen in der GUI od
 
 1. **ANT+-Empfang / Simulator testen:** Öffne die Settings-GUI → Tab **1. Sensor & Zonen → Live-Simulator**, wähle einen BPM-Wert (z. B. `118 BPM`) und klicke auf **Test-BPM senden** (oder starte mit angeschlossenem USB-Stick **ANT+ Monitor starten**).
 2. **Global Variables & Folge-Actions prüfen:** Prüfe im Tab **Erweitert (Variablen)** oder im Streamer.bot *Variable Viewer*, dass `sbot_heartrate_bpm`, `sbot_heartrate_zone` und `sbot_heartrate_connected` aktualisiert wurden und `[Heart Rate] - OnHeartRateUpdated` in der Action-History erscheint.
-3. **WebSocket-Overlay prüfen:** Öffne `overlay/heartrate.html` im Browser oder als OBS Browser-Quelle (`?ws=ws://127.0.0.1:8080/&sensor=primary` oder `?sensor=all`) und prüfe die Live-BPM- & Zonen-Anzeige.
+3. **WebSocket-Overlay prüfen:** Öffne das Overlay aus dem `sbot_overlay_zelda`-Repository (`overlays/heartrate.html`) im Browser oder als OBS Browser-Quelle (`?ws=ws://127.0.0.1:8080/&sensor=primary` oder `?sensor=all`) und prüfe die Live-BPM- & Zonen-Anzeige.
