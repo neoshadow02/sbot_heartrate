@@ -45,9 +45,9 @@ public class CPHInline
     // -------------------------------------------------------------------------
     // PLUGIN METADATA & CONSTANTS
     // -------------------------------------------------------------------------
-    private const string ScriptVersion = "1.0.0-dev";
+    private const string ScriptVersion = "1.0.0";
     private const string BuiltDevSha = "";
-    private const string DefaultUpdateChannel = "dev";
+    private const string DefaultUpdateChannel = "stable";
     private const bool RequireSha256Verification = true;
     private const string LogTag = "[Heart Rate]";
     private const string GlobalPrefix = "sbot_heartrate_";
