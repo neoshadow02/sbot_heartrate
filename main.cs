@@ -770,6 +770,526 @@ public class CPHInline
         }
     }
 
+    // Helper: detect 32-bit (x86) PE DLL so 64-bit Streamer.bot automatically uses the x86 bridge helper
+    public static bool IsPe32BitDll(string dllPath)
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(dllPath) || !File.Exists(dllPath)) return false;
+            using (var fs = new FileStream(dllPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            using (var br = new BinaryReader(fs))
+            {
+                if (fs.Length < 0x44) return false;
+                fs.Seek(0x3C, SeekOrigin.Begin);
+                int peOffset = br.ReadInt32();
+                if (peOffset <= 0 || peOffset + 6 > fs.Length) return false;
+                fs.Seek(peOffset + 4, SeekOrigin.Begin);
+                ushort machine = br.ReadUInt16();
+                return machine == 0x014c; // IMAGE_FILE_MACHINE_I386 (x86)
+            }
+        }
+        catch { return false; }
+    }
+
+    // Automatic 32-bit (x86) out-of-process ANT+ Bridge for 64-bit Streamer.bot
+    public class AntX86BridgeTransport : IAntPlusTransport
+    {
+        private const string BridgeExeName = "sbot_heartrate_ant_bridge_v1.exe";
+        private readonly Action<string> _logInfo;
+        private readonly Action<string> _logWarn;
+        private readonly object _lock = new object();
+        private readonly AutoResetEvent _initWait = new AutoResetEvent(false);
+        private Process _proc;
+        private Thread _readThread;
+        private bool _initOk;
+        private string _initErr = "";
+
+        public bool IsInitialized { get; private set; }
+        public string StatusText { get; private set; }
+        public event EventHandler<AntBroadcastEventArgs> BroadcastReceived;
+        public event EventHandler<string> TransportError;
+
+        public AntX86BridgeTransport(Action<string> logInfo, Action<string> logWarn)
+        {
+            _logInfo = logInfo ?? delegate { };
+            _logWarn = logWarn ?? delegate { };
+            StatusText = "x86-Bridge nicht initialisiert";
+        }
+
+        private string EnsureBridgeExe(string libDir, out string error)
+        {
+            error = null;
+            string targetDir = !string.IsNullOrEmpty(libDir) && Directory.Exists(libDir) ? libDir : AppDomain.CurrentDomain.BaseDirectory;
+            string exePath = Path.Combine(targetDir, BridgeExeName);
+            if (File.Exists(exePath)) return exePath;
+
+            string cscPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), @"Microsoft.NET\Framework\v4.0.30319\csc.exe");
+            if (!File.Exists(cscPath))
+            {
+                error = "Windows .NET Framework x86 Compiler (csc.exe) nicht gefunden.";
+                return null;
+            }
+
+            string srcPath = Path.Combine(Path.GetTempPath(), "sbot_heartrate_ant_bridge_v1.cs");
+            try
+            {
+                File.WriteAllText(srcPath, GetBridgeSourceCode(), Encoding.UTF8);
+                var psi = new ProcessStartInfo
+                {
+                    FileName = cscPath,
+                    Arguments = "/nologo /target:exe /platform:x86 /optimize+ /out:\"" + exePath + "\" \"" + srcPath + "\"",
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true
+                };
+                using (var p = Process.Start(psi))
+                {
+                    string stdout = p.StandardOutput.ReadToEnd();
+                    string stderr = p.StandardError.ReadToEnd();
+                    p.WaitForExit(15000);
+                    if (p.ExitCode != 0 || !File.Exists(exePath))
+                    {
+                        error = "x86-Bridge Kompilierung fehlgeschlagen: " + (string.IsNullOrWhiteSpace(stderr) ? stdout : stderr).Trim();
+                        return null;
+                    }
+                }
+                _logInfo("32-bit ANT+ Bridge erfolgreich erstellt: " + exePath);
+                return exePath;
+            }
+            catch (Exception ex)
+            {
+                error = "x86-Bridge Build-Fehler: " + ex.Message;
+                return null;
+            }
+            finally
+            {
+                try { if (File.Exists(srcPath)) File.Delete(srcPath); } catch { }
+            }
+        }
+
+        public bool Initialize(byte usbDeviceNumber, uint baudRate, byte[] networkKey, string libDir)
+        {
+            lock (_lock)
+            {
+                DisposeInternal();
+                if (networkKey == null || networkKey.Length != 8)
+                {
+                    StatusText = "ANT+ Network Key fehlt (siehe GUI → Sensoren & ANT+)";
+                    OnError(StatusText);
+                    return false;
+                }
+
+                string exePath = EnsureBridgeExe(libDir, out string buildErr);
+                if (string.IsNullOrEmpty(exePath))
+                {
+                    StatusText = buildErr ?? "x86-Bridge konnte nicht erstellt werden.";
+                    OnError(StatusText);
+                    return false;
+                }
+
+                try
+                {
+                    var psi = new ProcessStartInfo
+                    {
+                        FileName = exePath,
+                        WorkingDirectory = Path.GetDirectoryName(exePath) ?? AppDomain.CurrentDomain.BaseDirectory,
+                        UseShellExecute = false,
+                        RedirectStandardInput = true,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true,
+                        CreateNoWindow = true
+                    };
+                    _proc = Process.Start(psi);
+                    _initOk = false;
+                    _initErr = "";
+                    _initWait.Reset();
+
+                    _readThread = new Thread(ReadLoop) { IsBackground = true, Name = "sbot_heartrate_x86_bridge" };
+                    _readThread.Start(_proc);
+
+                    string keyHex = BitConverter.ToString(networkKey).Replace("-", "");
+                    SendCommandLocked("INIT " + usbDeviceNumber + " " + baudRate + " " + keyHex + " " + (libDir ?? ""));
+
+                    if (!_initWait.WaitOne(8000))
+                    {
+                        DisposeInternal();
+                        StatusText = "Timeout beim Initialisieren der 32-bit ANT+ Bridge (USB-Stick angeschlossen?).";
+                        OnError(StatusText);
+                        return false;
+                    }
+
+                    if (!_initOk)
+                    {
+                        string err = string.IsNullOrEmpty(_initErr) ? "USB-Stick konnte nicht geöffnet werden." : _initErr;
+                        DisposeInternal();
+                        StatusText = err;
+                        OnError(err);
+                        return false;
+                    }
+
+                    IsInitialized = true;
+                    StatusText = "Aktiv (x86-Bridge • USB #" + usbDeviceNumber + ")";
+                    _logInfo("ANT+ USB-Stick #" + usbDeviceNumber + " über 32-bit Bridge initialisiert.");
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    DisposeInternal();
+                    StatusText = "x86-Bridge Startfehler: " + ex.Message;
+                    OnError(StatusText);
+                    return false;
+                }
+            }
+        }
+
+        public bool OpenHrmChannel(int channelNumber, ushort deviceNumber, byte deviceType, byte transmissionType, byte rfFrequency, ushort channelPeriod)
+        {
+            lock (_lock)
+            {
+                if (!IsInitialized || _proc == null || _proc.HasExited) return false;
+                return SendCommandLocked("OPEN " + channelNumber + " " + deviceNumber + " " + deviceType + " " + transmissionType + " " + rfFrequency + " " + channelPeriod);
+            }
+        }
+
+        public void CloseChannel(int channelNumber)
+        {
+            lock (_lock)
+            {
+                if (_proc != null && !_proc.HasExited)
+                    SendCommandLocked("CLOSE " + channelNumber);
+            }
+        }
+
+        private bool SendCommandLocked(string cmd)
+        {
+            try
+            {
+                if (_proc == null || _proc.HasExited) return false;
+                _proc.StandardInput.WriteLine(cmd);
+                _proc.StandardInput.Flush();
+                return true;
+            }
+            catch { return false; }
+        }
+
+        private void ReadLoop(object state)
+        {
+            var proc = state as Process;
+            if (proc == null) return;
+            try
+            {
+                string line;
+                while ((line = proc.StandardOutput.ReadLine()) != null)
+                {
+                    if (line.StartsWith("OK INIT", StringComparison.Ordinal))
+                    {
+                        _initOk = true;
+                        _initWait.Set();
+                    }
+                    else if (line.StartsWith("ERR INIT ", StringComparison.Ordinal))
+                    {
+                        _initOk = false;
+                        _initErr = line.Substring(9);
+                        _initWait.Set();
+                    }
+                    else if (line.StartsWith("DATA ", StringComparison.Ordinal))
+                    {
+                        string[] parts = line.Split(' ');
+                        if (parts.Length >= 4 &&
+                            int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int ch) &&
+                            ushort.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out ushort devId))
+                        {
+                            byte[] payload = ParseHexBytes(parts[3]);
+                            if (payload != null && payload.Length >= 8)
+                            {
+                                EventHandler<AntBroadcastEventArgs> h = BroadcastReceived;
+                                if (h != null)
+                                {
+                                    h(this, new AntBroadcastEventArgs
+                                    {
+                                        ChannelNumber = ch,
+                                        DeviceNumber = devId,
+                                        TransmissionType = 0,
+                                        Payload = payload
+                                    });
+                                }
+                            }
+                        }
+                    }
+                    else if (line.StartsWith("LOG ", StringComparison.Ordinal))
+                        _logInfo("[x86-Bridge] " + line.Substring(4));
+                    else if (line.StartsWith("WARN ", StringComparison.Ordinal))
+                        _logWarn("[x86-Bridge] " + line.Substring(5));
+                }
+            }
+            catch { }
+            finally
+            {
+                _initWait.Set();
+            }
+        }
+
+        private static byte[] ParseHexBytes(string hex)
+        {
+            if (string.IsNullOrEmpty(hex) || (hex.Length % 2) != 0) return null;
+            byte[] res = new byte[hex.Length / 2];
+            for (int i = 0; i < res.Length; i++)
+            {
+                if (!byte.TryParse(hex.Substring(i * 2, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out res[i]))
+                    return null;
+            }
+            return res;
+        }
+
+        private void OnError(string msg)
+        {
+            EventHandler<string> h = TransportError;
+            if (h != null) h(this, msg);
+        }
+
+        private void DisposeInternal()
+        {
+            IsInitialized = false;
+            if (_proc != null)
+            {
+                try { if (!_proc.HasExited) { _proc.StandardInput.WriteLine("QUIT"); _proc.StandardInput.Flush(); _proc.WaitForExit(300); } } catch { }
+                try { if (!_proc.HasExited) _proc.Kill(); } catch { }
+                try { _proc.Dispose(); } catch { }
+                _proc = null;
+            }
+        }
+
+        public void Dispose()
+        {
+            lock (_lock)
+            {
+                DisposeInternal();
+                StatusText = "x86-Bridge gestoppt";
+            }
+        }
+
+        private static string GetBridgeSourceCode()
+        {
+            return @"using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
+
+internal static class Program
+{
+    [DllImport(""kernel32.dll"", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool SetDllDirectory(string lpPathName);
+
+    private static object _device;
+    private static Assembly _asm;
+    private static readonly Dictionary<int, object> _channels = new Dictionary<int, object>();
+    private static readonly Dictionary<int, ushort> _hints = new Dictionary<int, ushort>();
+
+    private static void Main()
+    {
+        string line;
+        while ((line = Console.ReadLine()) != null)
+        {
+            line = line.Trim();
+            if (line.Length == 0) continue;
+            if (line == ""QUIT"") break;
+            if (line.StartsWith(""INIT "", StringComparison.Ordinal))
+                HandleInit(line.Substring(5));
+            else if (line.StartsWith(""OPEN "", StringComparison.Ordinal))
+                HandleOpen(line.Substring(5));
+            else if (line.StartsWith(""CLOSE "", StringComparison.Ordinal))
+                HandleClose(line.Substring(6));
+        }
+        DisposeDevice();
+    }
+
+    private static void HandleInit(string args)
+    {
+        try
+        {
+            DisposeDevice();
+            string[] p = args.Split(new char[] { ' ' }, 4);
+            byte usbIdx = byte.Parse(p[0], CultureInfo.InvariantCulture);
+            uint baud = uint.Parse(p[1], CultureInfo.InvariantCulture);
+            byte[] key = ParseHex(p[2]);
+            string libDir = p.Length >= 4 ? p[3].Trim() : AppDomain.CurrentDomain.BaseDirectory;
+            if (string.IsNullOrEmpty(libDir) || !Directory.Exists(libDir)) libDir = AppDomain.CurrentDomain.BaseDirectory;
+
+            SetDllDirectory(libDir);
+            string dllPath = File.Exists(Path.Combine(libDir, ""ANT_NET.dll""))
+                ? Path.Combine(libDir, ""ANT_NET.dll"")
+                : Path.Combine(libDir, ""ANT_Managed_Library.dll"");
+            if (!File.Exists(dllPath))
+            {
+                Console.WriteLine(""ERR INIT ANT_NET.dll / ANT_Managed_Library.dll nicht gefunden in "" + libDir);
+                Console.Out.Flush();
+                return;
+            }
+            _asm = Assembly.LoadFrom(dllPath);
+            Type devType = _asm.GetType(""ANT_Managed_Library.ANT_Device"");
+            _device = Activator.CreateInstance(devType, new object[] { usbIdx, baud });
+            Invoke(_device, ""ResetSystem"", new object[] { (uint)500 });
+            Invoke(_device, ""setNetworkKey"", new object[] { (byte)0, key, (uint)500 });
+            TryInvoke(_device, ""enableRxExtendedMessages"", new object[] { true, (uint)500 });
+            Console.WriteLine(""OK INIT"");
+            Console.Out.Flush();
+        }
+        catch (Exception ex)
+        {
+            string msg = ex.InnerException != null ? ex.InnerException.Message : ex.Message;
+            Console.WriteLine(""ERR INIT USB-Fehler: "" + msg.Replace('\r', ' ').Replace('\n', ' '));
+            Console.Out.Flush();
+        }
+    }
+
+    private static void HandleOpen(string args)
+    {
+        try
+        {
+            string[] p = args.Split(' ');
+            int chNum = int.Parse(p[0], CultureInfo.InvariantCulture);
+            ushort devNum = ushort.Parse(p[1], CultureInfo.InvariantCulture);
+            byte devType = byte.Parse(p[2], CultureInfo.InvariantCulture);
+            byte txType = byte.Parse(p[3], CultureInfo.InvariantCulture);
+            byte rfFreq = byte.Parse(p[4], CultureInfo.InvariantCulture);
+            ushort period = ushort.Parse(p[5], CultureInfo.InvariantCulture);
+
+            object ch = Invoke(_device, ""getChannel"", new object[] { chNum });
+            if (ch == null) { Console.WriteLine(""WARN Kanal #"" + chNum + "" nicht verfügbar.""); Console.Out.Flush(); return; }
+            _channels[chNum] = ch;
+            _hints[chNum] = devNum;
+
+            EventInfo ev = ch.GetType().GetEvent(""channelResponse"");
+            if (ev != null)
+            {
+                var relay = new ChannelRelay(chNum);
+                Delegate del = Delegate.CreateDelegate(ev.EventHandlerType, relay, typeof(ChannelRelay).GetMethod(""OnResp""));
+                ev.AddEventHandler(ch, del);
+            }
+
+            Type ctEnum = _asm.GetType(""ANT_Managed_Library.ANT_ReferenceLibrary+ChannelType"");
+            object slaveEnum = ctEnum != null ? Enum.ToObject(ctEnum, (byte)0x00) : (object)(byte)0x00;
+            Invoke(ch, ""assignChannel"", new object[] { slaveEnum, (byte)0, (uint)500 });
+            Invoke(ch, ""setChannelID"", new object[] { devNum, false, devType, txType, (uint)500 });
+            Invoke(ch, ""setChannelFreq"", new object[] { rfFreq, (uint)500 });
+            Invoke(ch, ""setChannelPeriod"", new object[] { period, (uint)500 });
+            Invoke(ch, ""openChannel"", new object[] { (uint)500 });
+            Console.WriteLine(""OK OPEN "" + chNum);
+            Console.Out.Flush();
+        }
+        catch (Exception ex)
+        {
+            string msg = ex.InnerException != null ? ex.InnerException.Message : ex.Message;
+            Console.WriteLine(""WARN Kanal-Fehler: "" + msg.Replace('\r', ' ').Replace('\n', ' '));
+            Console.Out.Flush();
+        }
+    }
+
+    private static void HandleClose(string args)
+    {
+        try
+        {
+            int chNum = int.Parse(args.Trim(), CultureInfo.InvariantCulture);
+            if (_channels.TryGetValue(chNum, out object ch))
+            {
+                TryInvoke(ch, ""closeChannel"", new object[] { (uint)500 });
+                TryInvoke(ch, ""unassignChannel"", new object[] { (uint)500 });
+                _channels.Remove(chNum);
+            }
+            _hints.Remove(chNum);
+        }
+        catch { }
+    }
+
+    private static void DisposeDevice()
+    {
+        foreach (var kv in _channels)
+        {
+            TryInvoke(kv.Value, ""closeChannel"", new object[] { (uint)200 });
+            TryInvoke(kv.Value, ""unassignChannel"", new object[] { (uint)200 });
+        }
+        _channels.Clear();
+        _hints.Clear();
+        if (_device is IDisposable d) { try { d.Dispose(); } catch { } }
+        _device = null;
+    }
+
+    private static byte[] ParseHex(string hex)
+    {
+        byte[] b = new byte[hex.Length / 2];
+        for (int i = 0; i < b.Length; i++) b[i] = byte.Parse(hex.Substring(i * 2, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        return b;
+    }
+
+    private static object Invoke(object target, string name, object[] args)
+    {
+        foreach (MethodInfo m in target.GetType().GetMethods(BindingFlags.Public | BindingFlags.Instance))
+        {
+            if (m.Name != name) continue;
+            ParameterInfo[] ps = m.GetParameters();
+            if (ps.Length != args.Length) continue;
+            bool ok = true;
+            for (int i = 0; i < ps.Length; i++)
+            {
+                if (args[i] != null && !ps[i].ParameterType.IsAssignableFrom(args[i].GetType())) { ok = false; break; }
+            }
+            if (ok) return m.Invoke(target, args);
+        }
+        throw new MissingMethodException(target.GetType().Name, name);
+    }
+
+    private static void TryInvoke(object target, string name, object[] args) { try { Invoke(target, name, args); } catch { } }
+
+    public class ChannelRelay
+    {
+        private readonly int _ch;
+        public ChannelRelay(int ch) { _ch = ch; }
+        public void OnResp(object response)
+        {
+            try
+            {
+                if (response == null) return;
+                Type rt = response.GetType();
+                FieldInfo rf = rt.GetField(""responseID"");
+                if (rf == null) return;
+                byte respId = Convert.ToByte(rf.GetValue(response), CultureInfo.InvariantCulture);
+                if (respId != 0x4E && respId != 0x4F) return;
+
+                FieldInfo mf = rt.GetField(""messageContents"");
+                byte[] contents = mf != null ? mf.GetValue(response) as byte[] : null;
+                if (contents == null || contents.Length < 9) return;
+                byte[] payload = new byte[8];
+                Array.Copy(contents, 1, payload, 0, 8);
+
+                ushort devId = _hints.ContainsKey(_ch) ? _hints[_ch] : (ushort)0;
+                MethodInfo getExt = rt.GetMethod(""getDeviceIDfromExt"");
+                if (getExt != null)
+                {
+                    try
+                    {
+                        object cid = getExt.Invoke(response, null);
+                        if (cid != null)
+                        {
+                            FieldInfo df = cid.GetType().GetField(""deviceNumber"");
+                            if (df != null) devId = Convert.ToUInt16(df.GetValue(cid), CultureInfo.InvariantCulture);
+                        }
+                    }
+                    catch { }
+                }
+                Console.WriteLine(""DATA "" + _ch + "" "" + devId + "" "" + BitConverter.ToString(payload).Replace(""-"", """"));
+                Console.Out.Flush();
+            }
+            catch { }
+        }
+    }
+}
+";
+        }
+    }
+
     // Multi-channel ANT+ HRM Manager (event-driven, watchdog timeout, reconnect, scan)
     public class AntPlusHrmManager : IDisposable
     {
@@ -1823,9 +2343,17 @@ public class CPHInline
                     SharedManager.Dispose();
                     SharedManager = null;
                 }
-                var transport = new AntManagedReflectionTransport(
-                    m => CPH.LogInfo(LogTag + " " + SanitizeLogText(m)),
-                    m => CPH.LogWarn(LogTag + " " + SanitizeLogText(m)));
+                string antDllCandidate = File.Exists(Path.Combine(libDir, "ANT_NET.dll"))
+                    ? Path.Combine(libDir, "ANT_NET.dll")
+                    : Path.Combine(libDir, "ANT_Managed_Library.dll");
+                bool useX86Bridge = IntPtr.Size == 8 && IsPe32BitDll(antDllCandidate);
+                IAntPlusTransport transport = useX86Bridge
+                    ? (IAntPlusTransport)new AntX86BridgeTransport(
+                        m => CPH.LogInfo(LogTag + " " + SanitizeLogText(m)),
+                        m => CPH.LogWarn(LogTag + " " + SanitizeLogText(m)))
+                    : (IAntPlusTransport)new AntManagedReflectionTransport(
+                        m => CPH.LogInfo(LogTag + " " + SanitizeLogText(m)),
+                        m => CPH.LogWarn(LogTag + " " + SanitizeLogText(m)));
                 SharedManager = new AntPlusHrmManager(
                     transport,
                     sample => SharedBridge.ProcessSample(sample, effective),
