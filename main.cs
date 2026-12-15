@@ -1030,6 +1030,8 @@ public class CPHInline
                 else if (_channelToDevice.TryGetValue(e.ChannelNumber, out ushort mappedDev) &&
                          _sensors.TryGetValue(mappedDev, out SensorRuntimeState st))
                 {
+                    if (st.DeviceNumber == 0 && discoveredId > 0)
+                        st.DeviceNumber = discoveredId;
                     st.LastBpm = bpm;
                     st.Connected = true;
                     st.LastPacketUtc = now;
@@ -1127,13 +1129,30 @@ public class CPHInline
     // =========================================================================
     public class HeartRateBridgeService
     {
-        private readonly CPHInline _host;
+        private CPHInline _host;
         private readonly object _lock = new object();
         private readonly Dictionary<string, SensorRuntimeState> _lastStates = new Dictionary<string, SensorRuntimeState>(StringComparer.OrdinalIgnoreCase);
 
         public HeartRateBridgeService(CPHInline host)
         {
             _host = host;
+        }
+
+        public void UpdateHost(CPHInline host)
+        {
+            if (host == null) return;
+            lock (_lock)
+            {
+                _host = host;
+            }
+        }
+
+        private CPHInline GetHost()
+        {
+            lock (_lock)
+            {
+                return _host;
+            }
         }
 
         public static string ClassifyZone(int bpm, PluginSettings settings)
@@ -1145,7 +1164,7 @@ public class CPHInline
             return "resting";
         }
 
-        public bool ProcessSample(HeartRateSample sample, PluginSettings settings)
+        public bool ProcessSample(HeartRateSample sample, PluginSettings settings, bool bypassThrottle = false)
         {
             if (sample == null || settings == null) return false;
 
@@ -1184,10 +1203,10 @@ public class CPHInline
                 double msSinceLast = (now - prev.LastPublishedUtc).TotalMilliseconds;
                 int minInterval = Math.Max(100, settings.MinUpdateIntervalMs);
 
-                if (valueChanged || msSinceLast >= minInterval)
+                if (bypassThrottle || valueChanged || msSinceLast >= minInterval)
                 {
                     // Throttle rapid updates when only BPM jitters faster than MinUpdateIntervalMs
-                    if (prev.Connected == sample.Connected && msSinceLast < minInterval && prev.LastPublishedUtc != DateTime.MinValue)
+                    if (!bypassThrottle && prev.Connected == sample.Connected && msSinceLast < minInterval && prev.LastPublishedUtc != DateTime.MinValue)
                     {
                         return false;
                     }
@@ -1223,19 +1242,22 @@ public class CPHInline
 
             if (!shouldPublish) return false;
 
+            CPHInline host = GetHost();
+            if (host == null) return false;
+
             // 1. Write persistent Global Variables
             if (sample.IsPrimary)
             {
-                _host.SetGlobalTyped(settings.VarBpmName, sample.Bpm);
-                _host.SetGlobalTyped(settings.VarConnectedName, sample.Connected);
-                _host.SetGlobalTyped(settings.VarZoneName, zone);
-                _host.SetGlobalTyped(settings.VarLastUpdateName, isoTs);
+                host.SetGlobalTyped(settings.VarBpmName, sample.Bpm);
+                host.SetGlobalTyped(settings.VarConnectedName, sample.Connected);
+                host.SetGlobalTyped(settings.VarZoneName, zone);
+                host.SetGlobalTyped(settings.VarLastUpdateName, isoTs);
             }
             string sensorPrefix = GlobalPrefix + "sensor_" + SanitizeSlug(key) + "_";
-            _host.SetGlobalTyped(sensorPrefix + "bpm", sample.Bpm);
-            _host.SetGlobalTyped(sensorPrefix + "connected", sample.Connected);
-            _host.SetGlobalTyped(sensorPrefix + "zone", zone);
-            _host.SetGlobalTyped(sensorPrefix + "last_update", isoTs);
+            host.SetGlobalTyped(sensorPrefix + "bpm", sample.Bpm);
+            host.SetGlobalTyped(sensorPrefix + "connected", sample.Connected);
+            host.SetGlobalTyped(sensorPrefix + "zone", zone);
+            host.SetGlobalTyped(sensorPrefix + "last_update", isoTs);
 
             // 2. Broadcast WebSocket JSON Event
             if (settings.EnableWebSocketBroadcast)
@@ -1256,13 +1278,13 @@ public class CPHInline
                     }
                 };
                 string json = JsonConvert.SerializeObject(wsPayload);
-                _host.BroadcastWebSocketJsonSafe(json);
+                host.BroadcastWebSocketJsonSafe(json);
             }
 
             // 3. Trigger follow-up Action (OnHeartRateUpdated)
             if (!string.IsNullOrWhiteSpace(settings.ActionOnUpdated))
             {
-                _host.TriggerFollowUpAction(settings.ActionOnUpdated, new Dictionary<string, object>
+                host.TriggerFollowUpAction(settings.ActionOnUpdated, new Dictionary<string, object>
                 {
                     { "bpm", sample.Bpm },
                     { "zone", zone },
@@ -1279,7 +1301,7 @@ public class CPHInline
             // 4. Cooldown-protected Zone Changed Action
             if (triggerZoneChanged && !string.IsNullOrWhiteSpace(settings.ActionOnZoneChanged))
             {
-                _host.TriggerFollowUpAction(settings.ActionOnZoneChanged, new Dictionary<string, object>
+                host.TriggerFollowUpAction(settings.ActionOnZoneChanged, new Dictionary<string, object>
                 {
                     { "bpm", sample.Bpm },
                     { "zone", zone },
@@ -1296,7 +1318,7 @@ public class CPHInline
             // 5. Cooldown-protected Threshold Reached Action
             if (triggerThreshold && !string.IsNullOrWhiteSpace(settings.ActionOnThresholdReached))
             {
-                _host.TriggerFollowUpAction(settings.ActionOnThresholdReached, new Dictionary<string, object>
+                host.TriggerFollowUpAction(settings.ActionOnThresholdReached, new Dictionary<string, object>
                 {
                     { "bpm", sample.Bpm },
                     { "threshold", settings.AlertThresholdBpm },
@@ -1354,7 +1376,7 @@ public class CPHInline
                     m => CPH.LogWarn(LogTag + " " + SanitizeLogText(m)));
                 SharedManager = new AntPlusHrmManager(
                     transport,
-                    sample => SharedBridge.ProcessSample(sample, LoadSettings()),
+                    sample => SharedBridge.ProcessSample(sample, effective),
                     (devId, bpm) => CPH.LogInfo(LogTag + " Scan entdeckt: Sensor ID " + devId + " (" + bpm + " BPM)"),
                     m => CPH.LogInfo(LogTag + " " + SanitizeLogText(m)),
                     m => CPH.LogWarn(LogTag + " " + SanitizeLogText(m)));
@@ -1372,14 +1394,14 @@ public class CPHInline
     {
         try
         {
+            AntPlusHrmManager toDispose = null;
             lock (StateLock)
             {
-                if (SharedManager != null)
-                {
-                    SharedManager.Dispose();
-                    SharedManager = null;
-                }
+                toDispose = SharedManager;
+                SharedManager = null;
             }
+            if (toDispose != null)
+                toDispose.Dispose();
             CPH.LogInfo(LogTag + " ANT+ Monitor gestoppt.");
             return true;
         }
@@ -1414,9 +1436,9 @@ public class CPHInline
                 Connected = connected,
                 TimestampUtc = GetUtcNow()
             };
-            SharedBridge.ProcessSample(sample, effective);
-            LogDebug("Test-BPM gesendet: " + bpm + " BPM (" + slug + ")");
-            return true;
+            bool ok = SharedBridge.ProcessSample(sample, effective, true);
+            CPH.LogInfo(LogTag + " Test-BPM gesendet: " + bpm + " BPM (" + slug + ", published=" + ok + ")");
+            return ok;
         }
         catch (Exception ex)
         {
@@ -1436,6 +1458,8 @@ public class CPHInline
         {
             if (SharedBridge == null)
                 SharedBridge = new HeartRateBridgeService(this);
+            else
+                SharedBridge.UpdateHost(this);
         }
     }
 
@@ -1465,33 +1489,40 @@ public class CPHInline
         return s;
     }
 
+    private static readonly object FollowUpActionLock = new object();
+
     internal void SetGlobalTyped(string varName, object value)
     {
         if (string.IsNullOrWhiteSpace(varName)) return;
-        try { CPH.SetGlobalVar(varName, value, true); } catch { }
+        try { CPH.SetGlobalVar(varName, value, true); }
+        catch (Exception ex) { try { CPH.LogError(LogTag + " SetGlobalVar '" + varName + "' fehlgeschlagen: " + SanitizeLogText(ex.Message)); } catch { } }
     }
 
     internal void BroadcastWebSocketJsonSafe(string json)
     {
         if (string.IsNullOrEmpty(json)) return;
-        try { CPH.WebsocketBroadcastJson(json); } catch { }
+        try { CPH.WebsocketBroadcastJson(json); }
+        catch (Exception ex) { try { CPH.LogError(LogTag + " WebsocketBroadcastJson fehlgeschlagen: " + SanitizeLogText(ex.Message)); } catch { } }
     }
 
     internal void TriggerFollowUpAction(string actionName, Dictionary<string, object> payloadArgs)
     {
         if (string.IsNullOrWhiteSpace(actionName)) return;
-        try
+        lock (FollowUpActionLock)
         {
-            if (payloadArgs != null)
+            try
             {
-                foreach (var kv in payloadArgs)
-                    CPH.SetArgument(kv.Key, kv.Value);
+                if (payloadArgs != null)
+                {
+                    foreach (var kv in payloadArgs)
+                        CPH.SetArgument(kv.Key, kv.Value);
+                }
+                CPH.RunAction(actionName, true);
             }
-            CPH.RunAction(actionName, true);
-        }
-        catch (Exception ex)
-        {
-            LogDebug("Follow-up Action '" + actionName + "' konnte nicht gestartet werden: " + ex.Message);
+            catch (Exception ex)
+            {
+                try { CPH.LogWarn(LogTag + " Follow-up Action '" + actionName + "' konnte nicht gestartet werden: " + SanitizeLogText(ex.Message)); } catch { }
+            }
         }
     }
 
@@ -2990,20 +3021,40 @@ public class CPHInline
             int bpm = sldSimBpm != null ? (int)sldSimBpm.Value : 98;
             readFromUi();
             EnsureBridge();
-            SharedBridge.ProcessSample(new HeartRateSample
+            SensorProfile primary = null;
+            if (working.SavedSensors != null)
             {
-                DeviceNumber = 42819,
-                SensorName = working.SavedSensors.Count > 0 ? working.SavedSensors[0].Name : "Haupt-Sensor",
-                SensorSlug = working.SavedSensors.Count > 0 ? working.SavedSensors[0].Slug : "primary",
+                for (int si = 0; si < working.SavedSensors.Count; si++)
+                {
+                    if (working.SavedSensors[si].IsPrimary) { primary = working.SavedSensors[si]; break; }
+                }
+                if (primary == null && working.SavedSensors.Count > 0) primary = working.SavedSensors[0];
+            }
+            bool sent = SharedBridge.ProcessSample(new HeartRateSample
+            {
+                DeviceNumber = primary != null && primary.DeviceNumber > 0 ? primary.DeviceNumber : (ushort)42819,
+                SensorName = primary != null ? primary.Name : "Haupt-Sensor",
+                SensorSlug = primary != null ? primary.Slug : "primary",
                 IsPrimary = true,
                 Bpm = bpm,
                 Connected = true,
                 TimestampUtc = GetUtcNow()
-            }, working);
+            }, working, true);
+            if (txtLiveStatus != null)
+                txtLiveStatus.Text = sent ? ("Test-BPM gesendet: " + bpm + " BPM (" + DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + ")") : "Test-BPM konnte nicht gesendet werden (siehe Log).";
             refreshVarsList();
         };
-        if (btnStartMonitor != null) btnStartMonitor.Click += delegate { StartMonitor(); };
-        if (btnStopMonitor != null) btnStopMonitor.Click += delegate { StopMonitor(); };
+        if (btnStartMonitor != null) btnStartMonitor.Click += delegate
+        {
+            bool started = StartMonitor();
+            if (txtLiveStatus != null)
+                txtLiveStatus.Text = started ? "ANT+ Monitor gestartet." : "ANT+ Monitor konnte nicht gestartet werden (Key/DLL prüfen, siehe Log).";
+        };
+        if (btnStopMonitor != null) btnStopMonitor.Click += delegate
+        {
+            StopMonitor();
+            if (txtLiveStatus != null) txtLiveStatus.Text = "ANT+ Monitor gestoppt.";
+        };
 
         // Variables Editor
         if (btnVarReload != null) btnVarReload.Click += delegate { refreshVarsList(); };

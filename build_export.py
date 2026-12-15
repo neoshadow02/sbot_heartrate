@@ -161,7 +161,10 @@ def main():
         GUIDS["start_action"],
         "[Heart Rate] - Core - Start Monitor",
         "[sbot_heartrate] Heart Rate - Core",
-        [make_exec_method(GUIDS["start_sub"], "StartMonitor")],
+        [
+            make_comment("b9c0d1e2-1111-4000-8000-000000000001", "Optionaler Trigger: Core -> System -> Streamer.bot Started oder Twitch -> Stream -> Online"),
+            make_exec_method(GUIDS["start_sub"], "StartMonitor", index=1),
+        ],
     )
 
     stop_action = make_action(
@@ -175,21 +178,39 @@ def main():
         GUIDS["test_action"],
         "[Heart Rate] - Core - Send Test BPM",
         "[sbot_heartrate] Heart Rate - Core",
-        [make_exec_method(GUIDS["test_sub"], "SendTestBpm")],
+        [
+            make_comment("b9c0d1e2-1111-4000-8000-000000000002", "Sendet Test-BPM sofort (ohne Throttle). Optionale Args: bpm (98), sensorSlug (primary), sensorName (Haupt-Sensor), connected (true), isPrimary (true)"),
+            make_exec_method(GUIDS["test_sub"], "SendTestBpm", index=1),
+        ],
+        triggers=[
+            {
+                "variables": {},
+                "id": "b9c0d1e2-1111-4000-8000-000000000005",
+                "type": 702,
+                "enabled": True,
+                "exclusions": [],
+            }
+        ],
     )
 
     upd_check_action = make_action(
         GUIDS["upd_check_action"],
         "[Heart Rate] - Core - Update Check (!hrUpdate)",
         "[sbot_heartrate] Heart Rate - Core",
-        [make_exec_method(GUIDS["upd_check_sub"], "CheckUpdateManual")],
+        [
+            make_comment("b9c0d1e2-1111-4000-8000-000000000003", "Pflicht-Trigger: Core -> Commands -> Command Triggered (!hrUpdate, nur Broadcaster)"),
+            make_exec_method(GUIDS["upd_check_sub"], "CheckUpdateManual", index=1),
+        ],
     )
 
     upd_dl_action = make_action(
         GUIDS["upd_dl_action"],
         "[Heart Rate] - Core - Update Download (!hrGetUpdate)",
         "[sbot_heartrate] Heart Rate - Core",
-        [make_exec_method(GUIDS["upd_dl_sub"], "DownloadUpdate")],
+        [
+            make_comment("b9c0d1e2-1111-4000-8000-000000000004", "Pflicht-Trigger: Core -> Commands -> Command Triggered (!hrGetUpdate, nur Broadcaster)"),
+            make_exec_method(GUIDS["upd_dl_sub"], "DownloadUpdate", index=1),
+        ],
     )
 
     ex_updated = make_action(
