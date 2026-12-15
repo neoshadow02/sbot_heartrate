@@ -821,6 +821,15 @@ public class CPHInline
             error = null;
             string targetDir = !string.IsNullOrEmpty(libDir) && Directory.Exists(libDir) ? libDir : AppDomain.CurrentDomain.BaseDirectory;
             string exePath = Path.Combine(targetDir, BridgeExeName);
+            string cfgPath = exePath + ".config";
+            if (!File.Exists(cfgPath))
+            {
+                try
+                {
+                    File.WriteAllText(cfgPath, "<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n<configuration>\r\n  <runtime>\r\n    <loadFromRemoteSources enabled=\"true\"/>\r\n  </runtime>\r\n</configuration>\r\n", Encoding.UTF8);
+                }
+                catch { }
+            }
             if (File.Exists(exePath)) return exePath;
 
             string cscPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), @"Microsoft.NET\Framework\v4.0.30319\csc.exe");
@@ -1193,7 +1202,8 @@ internal static class Program
         try
         {
             int chNum = int.Parse(args.Trim(), CultureInfo.InvariantCulture);
-            if (_channels.TryGetValue(chNum, out object ch))
+            object ch;
+            if (_channels.TryGetValue(chNum, out ch))
             {
                 TryInvoke(ch, ""closeChannel"", new object[] { (uint)500 });
                 TryInvoke(ch, ""unassignChannel"", new object[] { (uint)500 });
@@ -1213,7 +1223,8 @@ internal static class Program
         }
         _channels.Clear();
         _hints.Clear();
-        if (_device is IDisposable d) { try { d.Dispose(); } catch { } }
+        IDisposable d = _device as IDisposable;
+        if (d != null) { try { d.Dispose(); } catch { } }
         _device = null;
     }
 
