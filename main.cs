@@ -1946,12 +1946,101 @@ public class CPHInline
         }
     }
 
-    private string GetMessagesEs(string key) { return GetMessagesEn(key); }
-    private string GetMessagesFr(string key) { return GetMessagesEn(key); }
-    private string GetMessagesPtBr(string key) { return GetMessagesEn(key); }
-    private string GetMessagesTr(string key) { return GetMessagesEn(key); }
-    private string GetMessagesNl(string key) { return GetMessagesEn(key); }
-    private string GetMessagesPl(string key) { return GetMessagesEn(key); }
+    private string GetMessagesEs(string key)
+    {
+        switch (key)
+        {
+            case "hrMsgUpdateAvailable": return "🔔 ¡Actualización de Heart Rate disponible! Actual: v%currentVersion% → Nueva: v%latestVersion% | %url%";
+            case "hrMsgUpdateUpToDate": return "✅ Heart Rate está actualizado (v%currentVersion%).";
+            case "hrMsgUpdateCheckFailed": return "⚠️ Error al comprobar actualizaciones (actual: v%currentVersion%).";
+            case "hrMsgUpdateDenied": return "❌ %user%, ¡solo el broadcaster puede comprobar actualizaciones!";
+            case "hrMsgUpdateDownloadSuccess": return "📦 ¡Actualización v%latestVersion% guardada (%filePath%) y copiada al portapapeles! Streamer.bot: Import → Ctrl+V → Import.";
+            case "hrMsgUpdateDownloadFileOnly": return "📦 Actualización v%latestVersion% guardada en: %filePath%";
+            case "hrMsgUpdateDownloadFailed": return "❌ Error al descargar la actualización v%latestVersion%.";
+            case "hrMsgUpdateDownloadDenied": return "❌ %user%, ¡solo el broadcaster puede descargar actualizaciones!";
+            default: return GetMessagesEn(key);
+        }
+    }
+
+    private string GetMessagesFr(string key)
+    {
+        switch (key)
+        {
+            case "hrMsgUpdateAvailable": return "🔔 Mise à jour Heart Rate disponible ! Actuelle : v%currentVersion% → Nouvelle : v%latestVersion% | %url%";
+            case "hrMsgUpdateUpToDate": return "✅ Heart Rate est à jour (v%currentVersion%).";
+            case "hrMsgUpdateCheckFailed": return "⚠️ Échec de la vérification de mise à jour (actuelle : v%currentVersion%).";
+            case "hrMsgUpdateDenied": return "❌ %user%, seul le broadcaster peut vérifier les mises à jour !";
+            case "hrMsgUpdateDownloadSuccess": return "📦 Mise à jour v%latestVersion% enregistrée (%filePath%) et copiée ! Streamer.bot : Import → Ctrl+V → Import.";
+            case "hrMsgUpdateDownloadFileOnly": return "📦 Mise à jour v%latestVersion% enregistrée dans : %filePath%";
+            case "hrMsgUpdateDownloadFailed": return "❌ Échec du téléchargement de la mise à jour v%latestVersion%.";
+            case "hrMsgUpdateDownloadDenied": return "❌ %user%, seul le broadcaster peut télécharger les mises à jour !";
+            default: return GetMessagesEn(key);
+        }
+    }
+
+    private string GetMessagesPtBr(string key)
+    {
+        switch (key)
+        {
+            case "hrMsgUpdateAvailable": return "🔔 Atualização de Heart Rate disponível! Atual: v%currentVersion% → Nova: v%latestVersion% | %url%";
+            case "hrMsgUpdateUpToDate": return "✅ Heart Rate está atualizado (v%currentVersion%).";
+            case "hrMsgUpdateCheckFailed": return "⚠️ Falha ao verificar atualizações (atual: v%currentVersion%).";
+            case "hrMsgUpdateDenied": return "❌ %user%, apenas o broadcaster pode verificar atualizações!";
+            case "hrMsgUpdateDownloadSuccess": return "📦 Atualização v%latestVersion% salva (%filePath%) e copiada! Streamer.bot: Import → Ctrl+V → Import.";
+            case "hrMsgUpdateDownloadFileOnly": return "📦 Atualização v%latestVersion% salva em: %filePath%";
+            case "hrMsgUpdateDownloadFailed": return "❌ Falha ao baixar a atualização v%latestVersion%.";
+            case "hrMsgUpdateDownloadDenied": return "❌ %user%, apenas o broadcaster pode baixar atualizações!";
+            default: return GetMessagesEn(key);
+        }
+    }
+
+    private string GetMessagesTr(string key)
+    {
+        switch (key)
+        {
+            case "hrMsgUpdateAvailable": return "🔔 Heart Rate güncellemesi mevcut! Mevcut: v%currentVersion% → Yeni: v%latestVersion% | %url%";
+            case "hrMsgUpdateUpToDate": return "✅ Heart Rate güncel (v%currentVersion%).";
+            case "hrMsgUpdateCheckFailed": return "⚠️ Güncelleme kontrolü başarısız (mevcut: v%currentVersion%).";
+            case "hrMsgUpdateDenied": return "❌ %user%, güncelleme kontrolünü sadece yayıncı çalıştırabilir!";
+            case "hrMsgUpdateDownloadSuccess": return "📦 v%latestVersion% güncellemesi kaydedildi (%filePath%) ve panoya kopyalandı! Streamer.bot: Import → Ctrl+V → Import.";
+            case "hrMsgUpdateDownloadFileOnly": return "📦 v%latestVersion% güncellemesi şuraya kaydedildi: %filePath%";
+            case "hrMsgUpdateDownloadFailed": return "❌ v%latestVersion% güncellemesi indirilemedi.";
+            case "hrMsgUpdateDownloadDenied": return "❌ %user%, güncellemeleri sadece yayıncı indirebilir!";
+            default: return GetMessagesEn(key);
+        }
+    }
+
+    private string GetMessagesNl(string key)
+    {
+        switch (key)
+        {
+            case "hrMsgUpdateAvailable": return "🔔 Heart Rate-update beschikbaar! Huidig: v%currentVersion% → Nieuw: v%latestVersion% | %url%";
+            case "hrMsgUpdateUpToDate": return "✅ Heart Rate is up-to-date (v%currentVersion%).";
+            case "hrMsgUpdateCheckFailed": return "⚠️ Update-controle mislukt (huidig: v%currentVersion%).";
+            case "hrMsgUpdateDenied": return "❌ %user%, alleen de broadcaster mag op updates controleren!";
+            case "hrMsgUpdateDownloadSuccess": return "📦 Update v%latestVersion% opgeslagen (%filePath%) & gekopieerd! Streamer.bot: Import → Ctrl+V → Import.";
+            case "hrMsgUpdateDownloadFileOnly": return "📦 Update v%latestVersion% opgeslagen in: %filePath%";
+            case "hrMsgUpdateDownloadFailed": return "❌ Downloaden van update v%latestVersion% mislukt.";
+            case "hrMsgUpdateDownloadDenied": return "❌ %user%, alleen de broadcaster mag updates downloaden!";
+            default: return GetMessagesEn(key);
+        }
+    }
+
+    private string GetMessagesPl(string key)
+    {
+        switch (key)
+        {
+            case "hrMsgUpdateAvailable": return "🔔 Dostępna aktualizacja Heart Rate! Obecna: v%currentVersion% → Nowa: v%latestVersion% | %url%";
+            case "hrMsgUpdateUpToDate": return "✅ Heart Rate jest aktualny (v%currentVersion%).";
+            case "hrMsgUpdateCheckFailed": return "⚠️ Sprawdzanie aktualizacji nie powiodło się (obecna: v%currentVersion%).";
+            case "hrMsgUpdateDenied": return "❌ %user%, tylko streamer może sprawdzać aktualizacje!";
+            case "hrMsgUpdateDownloadSuccess": return "📦 Aktualizacja v%latestVersion% zapisana (%filePath%) i skopiowana! Streamer.bot: Import → Ctrl+V → Import.";
+            case "hrMsgUpdateDownloadFileOnly": return "📦 Aktualizacja v%latestVersion% zapisana w: %filePath%";
+            case "hrMsgUpdateDownloadFailed": return "❌ Pobieranie aktualizacji v%latestVersion% nie powiodło się.";
+            case "hrMsgUpdateDownloadDenied": return "❌ %user%, tylko streamer może pobierać aktualizacje!";
+            default: return GetMessagesEn(key);
+        }
+    }
 
     // =========================================================================
     // 7. DUAL-CHANNEL GITHUB UPDATER (!hrUpdate / !hrGetUpdate)
@@ -2270,6 +2359,8 @@ public class CPHInline
         DateTime lastKnownSettingsWriteUtc = HasSettingsFile() ? File.GetLastWriteTimeUtc(GetSettingsFilePath()) : DateTime.MinValue;
         bool isWindowClosed = false;
         int checkSeq = 0;
+        bool isBindingLang = false;
+        string activeChangelogMode = string.Equals(working.UpdateChannel, "stable", StringComparison.OrdinalIgnoreCase) ? "stable" : "dev";
 
         Window win = (Window)XamlReader.Parse(BuildSettingsXaml());
         string chanLabel = string.Equals(working.UpdateChannel, "dev", StringComparison.OrdinalIgnoreCase) ? "DEV" : "STABLE";
@@ -2290,7 +2381,12 @@ public class CPHInline
 
         lock (GuiLock) { ActiveGuiWindow = win; }
 
-        // Resolve controls
+        Func<byte, byte, byte, SolidColorBrush> brush = delegate(byte r, byte g, byte b)
+        {
+            return new SolidColorBrush(Color.FromRgb(r, g, b));
+        };
+
+        // Header & Footer
         var txtVerBadge = (TextBlock)win.FindName("TxtVerBadge");
         var bdChanBadge = (Border)win.FindName("BdChanBadge");
         var txtChanBadge = (TextBlock)win.FindName("TxtChanBadge");
@@ -2380,14 +2476,27 @@ public class CPHInline
         var btnVarReload = (Button)win.FindName("BtnVarReload");
         var btnVarApply = (Button)win.FindName("BtnVarApply");
 
-        // Tab 2: Sprache & Texte
-        var cmbLanguage = (ComboBox)win.FindName("CmbLanguage");
+        // Tab 2: Sprache & Texte (exact Zelda layout)
+        var cmbLang = (ComboBox)win.FindName("CmbLang");
+        var btnLoadTemplate = (Button)win.FindName("BtnLoadTemplate");
+        var btnResetTexts = (Button)win.FindName("BtnResetTexts");
+        var listMsgs = (ListBox)win.FindName("ListMsgs");
+        var lblEditKey = (TextBlock)win.FindName("LblEditKey");
+        var txtMsgEditor = (TextBox)win.FindName("TxtMsgEditor");
+        var pnlTokens = (WrapPanel)win.FindName("PnlTokens");
+        var txtChatPreview = (TextBlock)win.FindName("TxtChatPreview");
 
         // Tab 3: Update & Kanal
+        var bdChanStable = (Border)win.FindName("BdChanStable");
+        var bdChanDev = (Border)win.FindName("BdChanDev");
         var rbChanStable = (RadioButton)win.FindName("RbChanStable");
         var rbChanDev = (RadioButton)win.FindName("RbChanDev");
         var chkAutoUpdate = (CheckBox)win.FindName("ChkAutoUpdate");
         var chkUpdateNotify = (CheckBox)win.FindName("ChkUpdateNotify");
+        var txtTokenStatus = (TextBlock)win.FindName("TxtTokenStatus");
+        var pwdGitHubToken = (PasswordBox)win.FindName("PwdGitHubToken");
+        var btnSaveToken = (Button)win.FindName("BtnSaveToken");
+        var btnClearToken = (Button)win.FindName("BtnClearToken");
         var bdUpdBanner = (Border)win.FindName("BdUpdBanner");
         var txtUpdBannerVer = (TextBlock)win.FindName("TxtUpdBannerVer");
         var txtUpdBannerRemote = (TextBlock)win.FindName("TxtUpdBannerRemote");
@@ -2408,8 +2517,154 @@ public class CPHInline
         var btnMigrate = (Button)win.FindName("BtnMigrate");
 
         // Tab 5: Changelog
-        var listChangelog = (ListBox)win.FindName("ListChangelog");
+        var btnLogDev = (Button)win.FindName("BtnLogDev");
+        var btnLogStable = (Button)win.FindName("BtnLogStable");
         var btnReloadChangelog = (Button)win.FindName("BtnReloadChangelog");
+        var btnLogOpenGitHub = (Button)win.FindName("BtnLogOpenGitHub");
+        var txtChangelogMeta = (TextBlock)win.FindName("TxtChangelogMeta");
+        var listChangelog = (ListBox)win.FindName("ListChangelog");
+
+        // Populate Language ComboBox (exact sbot_overlay_zelda items)
+        string[] supportedLangs = new string[] { "de", "en", "es", "fr", "pt-br", "tr", "nl", "pl", "custom" };
+        if (cmbLang != null)
+        {
+            cmbLang.Items.Clear();
+            for (int i = 0; i < supportedLangs.Length; i++)
+                cmbLang.Items.Add(supportedLangs[i]);
+        }
+
+        // Populate Message Keys ListBox
+        if (listMsgs != null)
+        {
+            listMsgs.Items.Clear();
+            for (int i = 0; i < CustomMessageKeys.Length; i++)
+                listMsgs.Items.Add(CustomMessageKeys[i]);
+        }
+
+        // Populate Clickable Placeholder Chips
+        string[] placeholders = new string[] { "%user%", "%currentVersion%", "%latestVersion%", "%filePath%", "%url%" };
+        if (pnlTokens != null)
+        {
+            pnlTokens.Children.Clear();
+            for (int i = 0; i < placeholders.Length; i++)
+            {
+                string tok = placeholders[i];
+                var chip = new Button
+                {
+                    Content = tok,
+                    Background = brush(42, 31, 66),
+                    Foreground = brush(215, 194, 255),
+                    BorderBrush = brush(107, 63, 160),
+                    BorderThickness = new Thickness(1),
+                    Padding = new Thickness(8, 3, 8, 3),
+                    Margin = new Thickness(0, 0, 6, 6),
+                    FontSize = 11.5,
+                    Cursor = Cursors.Hand
+                };
+                chip.Click += delegate
+                {
+                    if (txtMsgEditor == null) return;
+                    int pos = txtMsgEditor.CaretIndex;
+                    string cur = txtMsgEditor.Text ?? "";
+                    if (pos < 0 || pos > cur.Length) pos = cur.Length;
+                    txtMsgEditor.Text = cur.Insert(pos, tok);
+                    txtMsgEditor.CaretIndex = pos + tok.Length;
+                    txtMsgEditor.Focus();
+                };
+                pnlTokens.Children.Add(chip);
+            }
+        }
+
+        Action updateChatPreview = delegate
+        {
+            if (txtChatPreview == null || txtMsgEditor == null) return;
+            string raw = txtMsgEditor.Text ?? "";
+            string preview = raw
+                .Replace("%user%", "Neo")
+                .Replace("%currentVersion%", ScriptVersion)
+                .Replace("%latestVersion%", "1.1.0")
+                .Replace("%filePath%", @".\plugins\sbot_heartrate\updates\1.1.0\update.sb")
+                .Replace("%url%", GitHubRepoUrl + "/releases/latest");
+            txtChatPreview.Text = preview;
+        };
+
+        Action refreshSelectedMsgEditor = delegate
+        {
+            if (listMsgs == null || txtMsgEditor == null) return;
+            string key = listMsgs.SelectedItem != null ? listMsgs.SelectedItem.ToString() : (CustomMessageKeys.Length > 0 ? CustomMessageKeys[0] : "");
+            if (lblEditKey != null) lblEditKey.Text = "Text bearbeiten: " + key;
+            isBindingLang = true;
+            try
+            {
+                string lang = NormalizeLanguage(working.Language);
+                string val = "";
+                if (lang == "custom" && working.CustomMessages != null && working.CustomMessages.TryGetValue(key, out string cv) && !string.IsNullOrEmpty(cv))
+                    val = cv;
+                else
+                    val = GetBuiltInMessage(key, lang == "custom" ? "de" : lang);
+                txtMsgEditor.Text = val;
+                updateChatPreview();
+            }
+            finally { isBindingLang = false; }
+        };
+
+        if (listMsgs != null) listMsgs.SelectionChanged += delegate { refreshSelectedMsgEditor(); };
+        if (cmbLang != null) cmbLang.SelectionChanged += delegate
+        {
+            if (isBindingLang || cmbLang.SelectedItem == null) return;
+            working.Language = NormalizeLanguage(cmbLang.SelectedItem.ToString());
+            refreshSelectedMsgEditor();
+        };
+        if (txtMsgEditor != null) txtMsgEditor.TextChanged += delegate
+        {
+            updateChatPreview();
+            if (isBindingLang || listMsgs == null || listMsgs.SelectedItem == null) return;
+            string key = listMsgs.SelectedItem.ToString();
+            if (working.CustomMessages == null) working.CustomMessages = new Dictionary<string, string>(StringComparer.Ordinal);
+            working.CustomMessages[key] = txtMsgEditor.Text ?? "";
+            if (!string.Equals(working.Language, "custom", StringComparison.OrdinalIgnoreCase))
+            {
+                working.Language = "custom";
+                isBindingLang = true;
+                try { if (cmbLang != null) cmbLang.SelectedItem = "custom"; } finally { isBindingLang = false; }
+            }
+        };
+        if (btnLoadTemplate != null) btnLoadTemplate.Click += delegate
+        {
+            string baseLang = NormalizeLanguage(working.Language);
+            if (baseLang == "custom") baseLang = "de";
+            if (working.CustomMessages == null) working.CustomMessages = new Dictionary<string, string>(StringComparer.Ordinal);
+            for (int i = 0; i < CustomMessageKeys.Length; i++)
+                working.CustomMessages[CustomMessageKeys[i]] = GetBuiltInMessage(CustomMessageKeys[i], baseLang);
+            working.Language = "custom";
+            isBindingLang = true;
+            try { if (cmbLang != null) cmbLang.SelectedItem = "custom"; } finally { isBindingLang = false; }
+            refreshSelectedMsgEditor();
+        };
+        if (btnResetTexts != null) btnResetTexts.Click += delegate
+        {
+            if (working.CustomMessages != null) working.CustomMessages.Clear();
+            refreshSelectedMsgEditor();
+        };
+
+        Action<string> applyChanVisuals = delegate(string ch)
+        {
+            bool isDev = string.Equals(ch, "dev", StringComparison.OrdinalIgnoreCase);
+            if (txtVerBadge != null) txtVerBadge.Text = "v" + ScriptVersion;
+            if (txtChanBadge != null)
+            {
+                txtChanBadge.Text = "CHANNEL: " + (isDev ? "DEV" : "STABLE");
+                txtChanBadge.Foreground = isDev ? brush(251, 191, 36) : brush(74, 222, 128);
+            }
+            if (bdChanBadge != null)
+            {
+                bdChanBadge.Background = isDev ? brush(58, 43, 18) : brush(20, 50, 34);
+                bdChanBadge.BorderBrush = isDev ? brush(180, 116, 9) : brush(34, 197, 94);
+            }
+            if (bdChanStable != null) bdChanStable.BorderBrush = !isDev ? brush(145, 70, 255) : brush(50, 50, 66);
+            if (bdChanDev != null) bdChanDev.BorderBrush = isDev ? brush(145, 70, 255) : brush(50, 50, 66);
+            win.Title = "Heart Rate Settings — v" + ScriptVersion + " (" + (isDev ? "DEV" : "STABLE") + ")";
+        };
 
         Action<string, string, string, string> styleUpdateBanner = delegate(string state, string verText, string remoteText, string statusText)
         {
@@ -2459,16 +2714,68 @@ public class CPHInline
                 listPluginVars.Items.Add(keys[i] + " = " + GetGlobalStringRaw(keys[i]));
         };
 
+        Action refreshTokenStatus = delegate
+        {
+            if (txtTokenStatus == null) return;
+            bool hasTok = !string.IsNullOrEmpty(GetOptionalGitHubToken());
+            txtTokenStatus.Text = hasTok ? "Status: ✅ Token konfiguriert (DPAPI / Env)" : "Status: Kein Token gesetzt (nur für private Repos nötig)";
+        };
+
+        Action<string> loadChangelogAsync = delegate(string mode)
+        {
+            activeChangelogMode = mode;
+            if (txtChangelogMeta != null) txtChangelogMeta.Text = "Lade " + (mode == "stable" ? "Releases" : "Dev-Commits") + " von GitHub...";
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string url = mode == "stable" ? GitHubReleasesListUrl : GitHubDevCommitsListUrl;
+                string json = HttpGetBounded(url, "api.github.com", "application/vnd.github+json", UpdateCheckTimeoutMs, MaxReleaseJsonBytes);
+                if (isWindowClosed) return;
+                var lines = new List<string>();
+                if (!string.IsNullOrEmpty(json))
+                {
+                    try
+                    {
+                        JArray arr = JArray.Parse(json);
+                        for (int i = 0; i < arr.Count; i++)
+                        {
+                            if (mode == "stable")
+                            {
+                                string tag = arr[i]["tag_name"] != null ? arr[i]["tag_name"].ToString() : "Release";
+                                string nm = arr[i]["name"] != null ? arr[i]["name"].ToString() : tag;
+                                lines.Add("[RELEASE] " + tag + " — " + nm);
+                            }
+                            else
+                            {
+                                string sha = arr[i]["sha"] != null ? arr[i]["sha"].ToString().Substring(0, 7) : "-------";
+                                string msg = arr[i]["commit"] != null && arr[i]["commit"]["message"] != null ? arr[i]["commit"]["message"].ToString().Split('\n')[0] : "";
+                                lines.Add("[" + sha + "] " + msg);
+                            }
+                        }
+                    }
+                    catch { }
+                }
+                try
+                {
+                    win.Dispatcher.Invoke(delegate
+                    {
+                        if (isWindowClosed) return;
+                        if (listChangelog != null)
+                        {
+                            listChangelog.Items.Clear();
+                            for (int i = 0; i < lines.Count; i++) listChangelog.Items.Add(lines[i]);
+                        }
+                        if (txtChangelogMeta != null)
+                            txtChangelogMeta.Text = lines.Count > 0 ? (lines.Count + " Einträge geladen (" + mode.ToUpperInvariant() + ").") : "Keine Einträge gefunden.";
+                    });
+                }
+                catch { }
+            });
+        };
+
         Action bindToUi = delegate
         {
-            if (txtVerBadge != null) txtVerBadge.Text = "v" + ScriptVersion;
-            bool isDev = string.Equals(working.UpdateChannel, "dev", StringComparison.OrdinalIgnoreCase);
-            if (txtChanBadge != null) txtChanBadge.Text = isDev ? "DEV" : "STABLE";
-            if (bdChanBadge != null)
-            {
-                bdChanBadge.Background = new SolidColorBrush(isDev ? Color.FromRgb(58, 43, 18) : Color.FromRgb(20, 50, 34));
-                bdChanBadge.BorderBrush = new SolidColorBrush(isDev ? Color.FromRgb(180, 116, 9) : Color.FromRgb(34, 197, 94));
-            }
+            applyChanVisuals(working.UpdateChannel);
+            if (txtFooterStatus != null) txtFooterStatus.Text = "Bereit  •  " + FormatChatSafePath(GetSettingsFilePath(), false);
             if (txtUsbIndex != null) txtUsbIndex.Text = working.UsbDeviceNumber.ToString(CultureInfo.InvariantCulture);
             if (txtMinInterval != null) txtMinInterval.Text = working.MinUpdateIntervalMs.ToString(CultureInfo.InvariantCulture);
             if (txtWsEvent != null) txtWsEvent.Text = working.WebSocketEventName;
@@ -2487,11 +2794,21 @@ public class CPHInline
             if (txtVarConnected != null) txtVarConnected.Text = working.VarConnectedName;
             if (txtVarZone != null) txtVarZone.Text = working.VarZoneName;
             if (txtVarLastUpdate != null) txtVarLastUpdate.Text = working.VarLastUpdateName;
+            bool isDev = string.Equals(working.UpdateChannel, "dev", StringComparison.OrdinalIgnoreCase);
             if (rbChanDev != null) rbChanDev.IsChecked = isDev;
             if (rbChanStable != null) rbChanStable.IsChecked = !isDev;
             if (chkAutoUpdate != null) chkAutoUpdate.IsChecked = working.CheckForUpdates;
             if (chkUpdateNotify != null) chkUpdateNotify.IsChecked = working.UpdateNotifyChat;
             if (chkDebug != null) chkDebug.IsChecked = working.DebugMode;
+
+            isBindingLang = true;
+            try
+            {
+                if (cmbLang != null) cmbLang.SelectedItem = NormalizeLanguage(working.Language);
+                if (listMsgs != null && listMsgs.SelectedIndex < 0 && listMsgs.Items.Count > 0) listMsgs.SelectedIndex = 0;
+            }
+            finally { isBindingLang = false; }
+            refreshSelectedMsgEditor();
 
             if (txtDllStatus != null)
             {
@@ -2500,6 +2817,7 @@ public class CPHInline
             }
             refreshSensorList();
             refreshVarsList();
+            refreshTokenStatus();
         };
 
         Action readFromUi = delegate
@@ -2526,23 +2844,41 @@ public class CPHInline
             if (chkAutoUpdate != null) working.CheckForUpdates = chkAutoUpdate.IsChecked == true;
             if (chkUpdateNotify != null) working.UpdateNotifyChat = chkUpdateNotify.IsChecked == true;
             if (chkDebug != null) working.DebugMode = chkDebug.IsChecked == true;
-            if (cmbLanguage != null && cmbLanguage.SelectedItem is ComboBoxItem cbi && cbi.Tag != null)
-                working.Language = cbi.Tag.ToString();
+            if (cmbLang != null && cmbLang.SelectedItem != null)
+                working.Language = NormalizeLanguage(cmbLang.SelectedItem.ToString());
         };
 
+        // Exact Zelda Top-Nav & Sub-Nav Active Highlighting
         Action<int> selectMainTab = delegate(int idx)
         {
             for (int i = 0; i < tabPanels.Length; i++)
             {
-                if (tabPanels[i] != null) tabPanels[i].Visibility = (i == idx) ? Visibility.Visible : Visibility.Collapsed;
-                if (navBtns[i] != null) navBtns[i].BorderThickness = (i == idx) ? new Thickness(0, 0, 0, 2) : new Thickness(0);
+                bool active = (i == idx);
+                if (tabPanels[i] != null) tabPanels[i].Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+                if (navBtns[i] != null)
+                {
+                    navBtns[i].Foreground = active ? brush(255, 255, 255) : brush(154, 154, 176);
+                    navBtns[i].Background = active ? brush(34, 29, 49) : Brushes.Transparent;
+                    navBtns[i].BorderBrush = active ? brush(145, 70, 255) : Brushes.Transparent;
+                    navBtns[i].FontWeight = active ? FontWeights.Bold : FontWeights.Medium;
+                }
             }
+            if (idx == 4) loadChangelogAsync(activeChangelogMode);
         };
 
         Action<int> selectSubTab = delegate(int idx)
         {
             for (int i = 0; i < tab1SubPanels.Length; i++)
-                if (tab1SubPanels[i] != null) tab1SubPanels[i].Visibility = (i == idx) ? Visibility.Visible : Visibility.Collapsed;
+            {
+                bool active = (i == idx);
+                if (tab1SubPanels[i] != null) tab1SubPanels[i].Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+                if (tab1SubBtns[i] != null)
+                {
+                    tab1SubBtns[i].Background = active ? brush(46, 34, 72) : brush(42, 42, 56);
+                    tab1SubBtns[i].BorderBrush = active ? brush(145, 70, 255) : brush(66, 66, 86);
+                    tab1SubBtns[i].Foreground = active ? brush(215, 194, 255) : brush(220, 220, 235);
+                }
+            }
         };
 
         for (int i = 0; i < navBtns.Length; i++)
@@ -2574,7 +2910,6 @@ public class CPHInline
             });
             refreshSensorList();
         };
-
         if (btnPrimarySensor != null) btnPrimarySensor.Click += delegate
         {
             int idx = listSensors != null ? listSensors.SelectedIndex : -1;
@@ -2582,7 +2917,6 @@ public class CPHInline
             for (int i = 0; i < working.SavedSensors.Count; i++) working.SavedSensors[i].IsPrimary = (i == idx);
             refreshSensorList();
         };
-
         if (btnDelSensor != null) btnDelSensor.Click += delegate
         {
             int idx = listSensors != null ? listSensors.SelectedIndex : -1;
@@ -2591,21 +2925,18 @@ public class CPHInline
             if (working.SavedSensors.Count > 0) working.SavedSensors[0].IsPrimary = true;
             refreshSensorList();
         };
-
         if (btnConnSensor != null) btnConnSensor.Click += delegate
         {
             int idx = listSensors != null ? listSensors.SelectedIndex : -1;
             if (idx < 0 || idx >= working.SavedSensors.Count) return;
             if (SharedManager != null) SharedManager.ConnectSensor(working.SavedSensors[idx].DeviceNumber);
         };
-
         if (btnDiscSensor != null) btnDiscSensor.Click += delegate
         {
             int idx = listSensors != null ? listSensors.SelectedIndex : -1;
             if (idx < 0 || idx >= working.SavedSensors.Count) return;
             if (SharedManager != null) SharedManager.DisconnectSensor(working.SavedSensors[idx].DeviceNumber);
         };
-
         if (btnScanSensor != null) btnScanSensor.Click += delegate
         {
             if (SharedManager != null && SharedManager.IsRunning)
@@ -2618,7 +2949,6 @@ public class CPHInline
                 MessageBox.Show(win, "Bitte zuerst den ANT+ Monitor starten (Tab Live-Simulator oder Action Start Monitor).", "Hinweis", MessageBoxButton.OK, MessageBoxImage.Information);
             }
         };
-
         if (btnSaveAntKey != null) btnSaveAntKey.Click += delegate
         {
             string rawKey = pwdAntKey != null ? pwdAntKey.Password.Trim() : "";
@@ -2631,6 +2961,23 @@ public class CPHInline
                 MessageBox.Show(win, "ANT+ Network Key wurde sicher (DPAPI-verschlüsselt) gespeichert.", "Gespeichert", MessageBoxButton.OK, MessageBoxImage.Information);
             else
                 MessageBox.Show(win, "Fehler beim verschlüsselten Speichern (DPAPI nicht verfügbar).", "Fehler", MessageBoxButton.OK, MessageBoxImage.Error);
+        };
+
+        // GitHub Token Buttons
+        if (btnSaveToken != null) btnSaveToken.Click += delegate
+        {
+            string tok = pwdGitHubToken != null ? pwdGitHubToken.Password.Trim() : "";
+            if (SaveSecretFile(GitHubTokenFileName, tok))
+            {
+                if (pwdGitHubToken != null) pwdGitHubToken.Password = "";
+                refreshTokenStatus();
+                MessageBox.Show(win, "GitHub-Token verschlüsselt gespeichert.", "Gespeichert", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+        };
+        if (btnClearToken != null) btnClearToken.Click += delegate
+        {
+            SaveSecretFile(GitHubTokenFileName, "");
+            refreshTokenStatus();
         };
 
         // Simulator & Monitor Buttons
@@ -2665,19 +3012,15 @@ public class CPHInline
             if (listPluginVars == null || listPluginVars.SelectedItem == null || txtVarValue == null) return;
             string line = listPluginVars.SelectedItem.ToString();
             int eq = line.IndexOf(" = ", StringComparison.Ordinal);
-            if (eq > 0)
-            {
-                string key = line.Substring(0, eq);
-                SetVar(key, txtVarValue.Text);
-                refreshVarsList();
-            }
+            if (eq > 0) { SetVar(line.Substring(0, eq), txtVarValue.Text); refreshVarsList(); }
         };
 
         // Async Update Check
         Action<string> runAsyncCheck = delegate(string chan)
         {
+            applyChanVisuals(chan);
             int seq = Interlocked.Increment(ref checkSeq);
-            styleUpdateBanner("unknown", "v" + ScriptVersion + " (" + chan.ToUpperInvariant() + ")", "Remote-Version: wird geprüft...", "Prüfe GitHub...");
+            styleUpdateBanner("unknown", "v" + ScriptVersion + " (" + chan.ToUpperInvariant() + ")", "Remote-Version: wird geprüft...", "Automatischer Abgleich mit GitHub läuft...");
             ThreadPool.QueueUserWorkItem(delegate
             {
                 UpdateCheckResult res = QueryUpdateInfo(chan);
@@ -2688,24 +3031,20 @@ public class CPHInline
                     {
                         if (isWindowClosed) return;
                         if (!res.Success)
-                            styleUpdateBanner("unknown", "v" + ScriptVersion, "Remote-Version: unbekannt", "Fehler: " + res.ErrorMessage);
+                            styleUpdateBanner("unknown", "v" + ScriptVersion + " (" + chan.ToUpperInvariant() + ")", "Remote-Version: unbekannt", "Fehler: " + res.ErrorMessage);
                         else if (res.UpdateAvailable)
-                            styleUpdateBanner("outdated", "v" + ScriptVersion, "Remote-Version: " + res.DisplayVersion, "Update verfügbar!");
+                            styleUpdateBanner("outdated", "v" + ScriptVersion + " (" + chan.ToUpperInvariant() + ")", "Remote-Version: " + res.DisplayVersion, "Update verfügbar!");
                         else
-                            styleUpdateBanner("ok", "v" + ScriptVersion, "Remote-Version: " + res.DisplayVersion, "Aktuell — keine Aktion erforderlich.");
+                            styleUpdateBanner("ok", "v" + ScriptVersion + " (" + chan.ToUpperInvariant() + ")", "Remote-Version: " + res.DisplayVersion, "Aktuell — keine Aktion erforderlich.");
                     });
                 }
                 catch { }
             });
         };
 
-        if (btnCheckNow != null) btnCheckNow.Click += delegate
-        {
-            string chan = (rbChanDev != null && rbChanDev.IsChecked == true) ? "dev" : "stable";
-            runAsyncCheck(chan);
-        };
-        if (rbChanDev != null) rbChanDev.Checked += delegate { runAsyncCheck("dev"); };
-        if (rbChanStable != null) rbChanStable.Checked += delegate { runAsyncCheck("stable"); };
+        if (btnCheckNow != null) btnCheckNow.Click += delegate { runAsyncCheck((rbChanDev != null && rbChanDev.IsChecked == true) ? "dev" : "stable"); };
+        if (rbChanDev != null) rbChanDev.Checked += delegate { working.UpdateChannel = "dev"; runAsyncCheck("dev"); };
+        if (rbChanStable != null) rbChanStable.Checked += delegate { working.UpdateChannel = "stable"; runAsyncCheck("stable"); };
 
         Action<string, bool> runAsyncDownload = delegate(string chan, bool allowDowngrade)
         {
@@ -2749,33 +3088,11 @@ public class CPHInline
             MessageBox.Show(win, "Legacy-Prüfung abgeschlossen.", "Migration", MessageBoxButton.OK, MessageBoxImage.Information);
         };
 
-        // Changelog
-        if (btnReloadChangelog != null) btnReloadChangelog.Click += delegate
-        {
-            ThreadPool.QueueUserWorkItem(delegate
-            {
-                string json = HttpGetBounded(GitHubDevCommitsListUrl, "api.github.com", "application/vnd.github+json", UpdateCheckTimeoutMs, MaxReleaseJsonBytes);
-                if (isWindowClosed || string.IsNullOrEmpty(json)) return;
-                try
-                {
-                    JArray arr = JArray.Parse(json);
-                    var lines = new List<string>();
-                    for (int i = 0; i < arr.Count; i++)
-                    {
-                        string sha = arr[i]["sha"] != null ? arr[i]["sha"].ToString().Substring(0, 7) : "-------";
-                        string msg = arr[i]["commit"] != null && arr[i]["commit"]["message"] != null ? arr[i]["commit"]["message"].ToString().Split('\n')[0] : "";
-                        lines.Add("[" + sha + "] " + msg);
-                    }
-                    win.Dispatcher.Invoke(delegate
-                    {
-                        if (listChangelog == null) return;
-                        listChangelog.Items.Clear();
-                        for (int i = 0; i < lines.Count; i++) listChangelog.Items.Add(lines[i]);
-                    });
-                }
-                catch { }
-            });
-        };
+        // Changelog Buttons
+        if (btnLogDev != null) btnLogDev.Click += delegate { loadChangelogAsync("dev"); };
+        if (btnLogStable != null) btnLogStable.Click += delegate { loadChangelogAsync("stable"); };
+        if (btnReloadChangelog != null) btnReloadChangelog.Click += delegate { loadChangelogAsync(activeChangelogMode); };
+        if (btnLogOpenGitHub != null) btnLogOpenGitHub.Click += delegate { try { Process.Start(new ProcessStartInfo(GitHubRepoUrl + "/commits/dev") { UseShellExecute = true }); } catch { } };
 
         // Footer Buttons
         if (btnDefaults != null) btnDefaults.Click += delegate
@@ -2792,7 +3109,7 @@ public class CPHInline
             if (SaveSettings(working))
             {
                 lastKnownSettingsWriteUtc = HasSettingsFile() ? File.GetLastWriteTimeUtc(GetSettingsFilePath()) : DateTime.MinValue;
-                if (txtFooterStatus != null) txtFooterStatus.Text = "Gespeichert • settings.json";
+                if (txtFooterStatus != null) txtFooterStatus.Text = "Gespeichert  •  " + FormatChatSafePath(GetSettingsFilePath(), false);
             }
         };
 
@@ -2818,7 +3135,7 @@ public class CPHInline
                     string running = (SharedManager != null && SharedManager.IsRunning) ? "AKTIV" : "GESTOPPT";
                     string bpmNow = GetGlobalStringRaw(working.VarBpmName);
                     string zoneNow = GetGlobalStringRaw(working.VarZoneName);
-                    txtLiveStatus.Text = "Monitor: " + running + " | Primary BPM: " + (string.IsNullOrEmpty(bpmNow) ? "--" : bpmNow) + " | Zone: " + (string.IsNullOrEmpty(zoneNow) ? "--" : zoneNow);
+                    txtLiveStatus.Text = "Monitor: " + running + "\nPrimary BPM: " + (string.IsNullOrEmpty(bpmNow) ? "--" : bpmNow) + " | Zone: " + (string.IsNullOrEmpty(zoneNow) ? "--" : zoneNow);
                 }
             }
             catch { }
@@ -2846,11 +3163,11 @@ public class CPHInline
         var visual = new DrawingVisual();
         using (DrawingContext dc = visual.RenderOpen())
         {
-            var bg = new SolidColorBrush(Color.FromRgb(145, 70, 255));
+            var bg = new SolidColorBrush(Color.FromRgb(28, 28, 38));
             bg.Freeze();
-            dc.DrawRoundedRectangle(bg, null, new Rect(2, 2, 28, 28), 6, 6);
-            var pen = new Pen(Brushes.White, 2.2);
-            dc.DrawEllipse(Brushes.White, pen, new Point(16, 16), 5, 5);
+            var pen = new Pen(new SolidColorBrush(Color.FromRgb(145, 70, 255)), 2.2);
+            dc.DrawRoundedRectangle(bg, pen, new Rect(2, 2, 28, 28), 6, 6);
+            dc.DrawEllipse(new SolidColorBrush(Color.FromRgb(239, 68, 68)), null, new Point(16, 16), 6, 6);
         }
         var bmp = new RenderTargetBitmap(32, 32, 96, 96, PixelFormats.Pbgra32);
         bmp.Render(visual);
@@ -2874,7 +3191,6 @@ public class CPHInline
     <SolidColorBrush x:Key=""BgInput"" Color=""#17171E""/>
     <SolidColorBrush x:Key=""BorderSubtle"" Color=""#323242""/>
     <SolidColorBrush x:Key=""BorderInput"" Color=""#3A3A4C""/>
-    <SolidColorBrush x:Key=""Accent"" Color=""#9146FF""/>
     <SolidColorBrush x:Key=""TextPrimary"" Color=""#F0F0F8""/>
     <SolidColorBrush x:Key=""TextMuted"" Color=""#9A9AB0""/>
 
@@ -2885,20 +3201,17 @@ public class CPHInline
       <Setter Property=""CornerRadius"" Value=""8""/>
       <Setter Property=""Padding"" Value=""16,14""/>
     </Style>
-
     <Style x:Key=""CardTitleStyle"" TargetType=""TextBlock"">
       <Setter Property=""Foreground"" Value=""#D7C2FF""/>
       <Setter Property=""FontWeight"" Value=""Bold""/>
       <Setter Property=""FontSize"" Value=""12.5""/>
-      <Setter Property=""Margin"" Value=""0,0,0,10""/>
+      <Setter Property=""Margin"" Value=""0,0,0,8""/>
     </Style>
-
     <Style x:Key=""HintStyle"" TargetType=""TextBlock"">
       <Setter Property=""Foreground"" Value=""{StaticResource TextMuted}""/>
       <Setter Property=""FontSize"" Value=""11.5""/>
       <Setter Property=""TextWrapping"" Value=""Wrap""/>
     </Style>
-
     <Style x:Key=""DarkTextBox"" TargetType=""TextBox"">
       <Setter Property=""Background"" Value=""{StaticResource BgInput}""/>
       <Setter Property=""Foreground"" Value=""{StaticResource TextPrimary}""/>
@@ -2915,18 +3228,13 @@ public class CPHInline
               <ScrollViewer x:Name=""PART_ContentHost"" Margin=""0""/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property=""IsFocused"" Value=""True"">
-                <Setter TargetName=""bd"" Property=""BorderBrush"" Value=""#9146FF""/>
-              </Trigger>
-              <Trigger Property=""IsEnabled"" Value=""False"">
-                <Setter TargetName=""bd"" Property=""Opacity"" Value=""0.45""/>
-              </Trigger>
+              <Trigger Property=""IsFocused"" Value=""True""><Setter TargetName=""bd"" Property=""BorderBrush"" Value=""#9146FF""/></Trigger>
+              <Trigger Property=""IsEnabled"" Value=""False""><Setter TargetName=""bd"" Property=""Opacity"" Value=""0.45""/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
     </Style>
-
     <Style x:Key=""DarkPasswordBox"" TargetType=""PasswordBox"">
       <Setter Property=""Background"" Value=""{StaticResource BgInput}""/>
       <Setter Property=""Foreground"" Value=""{StaticResource TextPrimary}""/>
@@ -2943,18 +3251,13 @@ public class CPHInline
               <ScrollViewer x:Name=""PART_ContentHost"" Margin=""0""/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property=""IsFocused"" Value=""True"">
-                <Setter TargetName=""bd"" Property=""BorderBrush"" Value=""#9146FF""/>
-              </Trigger>
-              <Trigger Property=""IsEnabled"" Value=""False"">
-                <Setter TargetName=""bd"" Property=""Opacity"" Value=""0.45""/>
-              </Trigger>
+              <Trigger Property=""IsFocused"" Value=""True""><Setter TargetName=""bd"" Property=""BorderBrush"" Value=""#9146FF""/></Trigger>
+              <Trigger Property=""IsEnabled"" Value=""False""><Setter TargetName=""bd"" Property=""Opacity"" Value=""0.45""/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
     </Style>
-
     <Style x:Key=""DarkButton"" TargetType=""Button"">
       <Setter Property=""Background"" Value=""#272733""/>
       <Setter Property=""Foreground"" Value=""#E8E8F4""/>
@@ -2971,21 +3274,14 @@ public class CPHInline
               <ContentPresenter HorizontalAlignment=""Center"" VerticalAlignment=""Center""/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property=""IsMouseOver"" Value=""True"">
-                <Setter TargetName=""bd"" Property=""Background"" Value=""#333344""/>
-              </Trigger>
-              <Trigger Property=""IsPressed"" Value=""True"">
-                <Setter TargetName=""bd"" Property=""Opacity"" Value=""0.85""/>
-              </Trigger>
-              <Trigger Property=""IsEnabled"" Value=""False"">
-                <Setter TargetName=""bd"" Property=""Opacity"" Value=""0.45""/>
-              </Trigger>
+              <Trigger Property=""IsMouseOver"" Value=""True""><Setter TargetName=""bd"" Property=""Background"" Value=""#333344""/></Trigger>
+              <Trigger Property=""IsPressed"" Value=""True""><Setter TargetName=""bd"" Property=""Opacity"" Value=""0.85""/></Trigger>
+              <Trigger Property=""IsEnabled"" Value=""False""><Setter TargetName=""bd"" Property=""Opacity"" Value=""0.45""/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
     </Style>
-
     <Style x:Key=""PrimaryButton"" TargetType=""Button"" BasedOn=""{StaticResource DarkButton}"">
       <Setter Property=""Background"" Value=""#9146FF""/>
       <Setter Property=""BorderBrush"" Value=""#A970FF""/>
@@ -2997,39 +3293,29 @@ public class CPHInline
               <ContentPresenter HorizontalAlignment=""Center"" VerticalAlignment=""Center""/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property=""IsMouseOver"" Value=""True"">
-                <Setter TargetName=""bd"" Property=""Background"" Value=""#A970FF""/>
-              </Trigger>
-              <Trigger Property=""IsPressed"" Value=""True"">
-                <Setter TargetName=""bd"" Property=""Background"" Value=""#772CE8""/>
-              </Trigger>
-              <Trigger Property=""IsEnabled"" Value=""False"">
-                <Setter TargetName=""bd"" Property=""Opacity"" Value=""0.45""/>
-              </Trigger>
+              <Trigger Property=""IsMouseOver"" Value=""True""><Setter TargetName=""bd"" Property=""Background"" Value=""#A970FF""/></Trigger>
+              <Trigger Property=""IsPressed"" Value=""True""><Setter TargetName=""bd"" Property=""Background"" Value=""#772CE8""/></Trigger>
+              <Trigger Property=""IsEnabled"" Value=""False""><Setter TargetName=""bd"" Property=""Opacity"" Value=""0.45""/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
     </Style>
-
     <Style x:Key=""GreenButton"" TargetType=""Button"" BasedOn=""{StaticResource DarkButton}"">
       <Setter Property=""Background"" Value=""#143222""/>
       <Setter Property=""BorderBrush"" Value=""#22C55E""/>
       <Setter Property=""Foreground"" Value=""#86EFAC""/>
     </Style>
-
     <Style x:Key=""AmberButton"" TargetType=""Button"" BasedOn=""{StaticResource DarkButton}"">
       <Setter Property=""Background"" Value=""#2E2414""/>
       <Setter Property=""BorderBrush"" Value=""#F59E0B""/>
       <Setter Property=""Foreground"" Value=""#FCD34D""/>
     </Style>
-
     <Style x:Key=""DangerButton"" TargetType=""Button"" BasedOn=""{StaticResource DarkButton}"">
       <Setter Property=""Background"" Value=""#331A1D""/>
       <Setter Property=""BorderBrush"" Value=""#EF4444""/>
       <Setter Property=""Foreground"" Value=""#FCA5A5""/>
     </Style>
-
     <Style x:Key=""NavButton"" TargetType=""Button"">
       <Setter Property=""Background"" Value=""Transparent""/>
       <Setter Property=""Foreground"" Value=""#9A9AB0""/>
@@ -3046,15 +3332,12 @@ public class CPHInline
               <ContentPresenter HorizontalAlignment=""Center"" VerticalAlignment=""Center""/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property=""IsMouseOver"" Value=""True"">
-                <Setter TargetName=""bd"" Property=""Background"" Value=""#22222C""/>
-              </Trigger>
+              <Trigger Property=""IsMouseOver"" Value=""True""><Setter TargetName=""bd"" Property=""Background"" Value=""#22222C""/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
     </Style>
-
     <Style x:Key=""PurpleSlider"" TargetType=""Slider"">
       <Setter Property=""Minimum"" Value=""45""/>
       <Setter Property=""Maximum"" Value=""195""/>
@@ -3085,18 +3368,14 @@ public class CPHInline
                 <Track.IncreaseRepeatButton>
                   <RepeatButton Command=""Slider.IncreaseLarge"" Focusable=""False"">
                     <RepeatButton.Template>
-                      <ControlTemplate TargetType=""RepeatButton"">
-                        <Border Height=""8"" Background=""Transparent""/>
-                      </ControlTemplate>
+                      <ControlTemplate TargetType=""RepeatButton""><Border Height=""8"" Background=""Transparent""/></ControlTemplate>
                     </RepeatButton.Template>
                   </RepeatButton>
                 </Track.IncreaseRepeatButton>
                 <Track.Thumb>
                   <Thumb Width=""16"" Height=""16"">
                     <Thumb.Template>
-                      <ControlTemplate TargetType=""Thumb"">
-                        <Ellipse Fill=""#A970FF"" Stroke=""#FFFFFF"" StrokeThickness=""1.5""/>
-                      </ControlTemplate>
+                      <ControlTemplate TargetType=""Thumb""><Ellipse Fill=""#A970FF"" Stroke=""#FFFFFF"" StrokeThickness=""1.5""/></ControlTemplate>
                     </Thumb.Template>
                   </Thumb>
                 </Track.Thumb>
@@ -3106,7 +3385,6 @@ public class CPHInline
         </Setter.Value>
       </Setter>
     </Style>
-
     <Style x:Key=""DarkCheckBox"" TargetType=""CheckBox"">
       <Setter Property=""Foreground"" Value=""#E0E0F0""/>
       <Setter Property=""FontSize"" Value=""13""/>
@@ -3126,15 +3404,12 @@ public class CPHInline
                 <Setter TargetName=""box"" Property=""BorderBrush"" Value=""#A970FF""/>
                 <Setter TargetName=""chk"" Property=""Visibility"" Value=""Visible""/>
               </Trigger>
-              <Trigger Property=""IsMouseOver"" Value=""True"">
-                <Setter TargetName=""box"" Property=""BorderBrush"" Value=""#A970FF""/>
-              </Trigger>
+              <Trigger Property=""IsMouseOver"" Value=""True""><Setter TargetName=""box"" Property=""BorderBrush"" Value=""#A970FF""/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
     </Style>
-
     <Style x:Key=""DarkRadio"" TargetType=""RadioButton"">
       <Setter Property=""Foreground"" Value=""#F0F0F8""/>
       <Setter Property=""FontWeight"" Value=""SemiBold""/>
@@ -3154,15 +3429,12 @@ public class CPHInline
                 <Setter TargetName=""outer"" Property=""BorderBrush"" Value=""#A970FF""/>
                 <Setter TargetName=""dot"" Property=""Visibility"" Value=""Visible""/>
               </Trigger>
-              <Trigger Property=""IsMouseOver"" Value=""True"">
-                <Setter TargetName=""outer"" Property=""BorderBrush"" Value=""#A970FF""/>
-              </Trigger>
+              <Trigger Property=""IsMouseOver"" Value=""True""><Setter TargetName=""outer"" Property=""BorderBrush"" Value=""#A970FF""/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
     </Style>
-
     <Style TargetType=""ComboBoxItem"">
       <Setter Property=""Background"" Value=""#1C1C23""/>
       <Setter Property=""Foreground"" Value=""#F0F0F8""/>
@@ -3171,22 +3443,15 @@ public class CPHInline
       <Setter Property=""Template"">
         <Setter.Value>
           <ControlTemplate TargetType=""ComboBoxItem"">
-            <Border x:Name=""bd"" Background=""{TemplateBinding Background}"" Padding=""{TemplateBinding Padding}"">
-              <ContentPresenter/>
-            </Border>
+            <Border x:Name=""bd"" Background=""{TemplateBinding Background}"" Padding=""{TemplateBinding Padding}""><ContentPresenter/></Border>
             <ControlTemplate.Triggers>
-              <Trigger Property=""IsHighlighted"" Value=""True"">
-                <Setter TargetName=""bd"" Property=""Background"" Value=""#3A285C""/>
-              </Trigger>
-              <Trigger Property=""IsSelected"" Value=""True"">
-                <Setter TargetName=""bd"" Property=""Background"" Value=""#4D3182""/>
-              </Trigger>
+              <Trigger Property=""IsHighlighted"" Value=""True""><Setter TargetName=""bd"" Property=""Background"" Value=""#3A285C""/></Trigger>
+              <Trigger Property=""IsSelected"" Value=""True""><Setter TargetName=""bd"" Property=""Background"" Value=""#4D3182""/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
     </Style>
-
     <Style x:Key=""DarkComboBox"" TargetType=""ComboBox"">
       <Setter Property=""MinHeight"" Value=""32""/>
       <Setter Property=""Background"" Value=""#17171E""/>
@@ -3226,7 +3491,6 @@ public class CPHInline
         </Setter.Value>
       </Setter>
     </Style>
-
     <Style TargetType=""ListBoxItem"">
       <Setter Property=""Foreground"" Value=""#D4D4E4""/>
       <Setter Property=""Padding"" Value=""8,6""/>
@@ -3234,9 +3498,7 @@ public class CPHInline
       <Setter Property=""Template"">
         <Setter.Value>
           <ControlTemplate TargetType=""ListBoxItem"">
-            <Border x:Name=""bd"" Background=""Transparent"" CornerRadius=""4"" Padding=""{TemplateBinding Padding}"" Margin=""0,1"">
-              <ContentPresenter/>
-            </Border>
+            <Border x:Name=""bd"" Background=""Transparent"" CornerRadius=""4"" Padding=""{TemplateBinding Padding}"" Margin=""0,1""><ContentPresenter/></Border>
             <ControlTemplate.Triggers>
               <Trigger Property=""IsMouseOver"" Value=""True""><Setter TargetName=""bd"" Property=""Background"" Value=""#282836""/></Trigger>
               <Trigger Property=""IsSelected"" Value=""True"">
@@ -3249,7 +3511,6 @@ public class CPHInline
         </Setter.Value>
       </Setter>
     </Style>
-
     <Style TargetType=""ScrollBar"">
       <Setter Property=""Width"" Value=""8""/>
       <Setter Property=""MinWidth"" Value=""8""/>
@@ -3287,7 +3548,7 @@ public class CPHInline
           <TextBlock x:Name=""TxtVerBadge"" Text=""v1.0.0-dev"" Foreground=""#C49BFF"" FontSize=""11"" FontWeight=""SemiBold""/>
         </Border>
         <Border x:Name=""BdChanBadge"" Background=""#3A2B12"" BorderBrush=""#B47409"" BorderThickness=""1"" CornerRadius=""10"" Padding=""8,2"" Margin=""6,0,0,0"">
-          <TextBlock x:Name=""TxtChanBadge"" Text=""DEV"" Foreground=""#FBBF24"" FontSize=""11"" FontWeight=""Bold""/>
+          <TextBlock x:Name=""TxtChanBadge"" Text=""CHANNEL: DEV"" Foreground=""#FBBF24"" FontSize=""11"" FontWeight=""Bold""/>
         </Border>
       </StackPanel>
     </Border>
@@ -3306,10 +3567,10 @@ public class CPHInline
       <DockPanel LastChildFill=""False"">
         <StackPanel DockPanel.Dock=""Left"" Orientation=""Horizontal"" VerticalAlignment=""Center"">
           <Ellipse Width=""8"" Height=""8"" Fill=""#22C55E"" Margin=""0,0,8,0""/>
-          <TextBlock x:Name=""TxtFooterStatus"" Text=""Bereit • data\settings.json"" Foreground=""#9A9AB0"" FontSize=""12""/>
+          <TextBlock x:Name=""TxtFooterStatus"" Text=""Bereit  •  .\plugins\sbot_heartrate\data\settings.json"" Foreground=""#9A9AB0"" FontSize=""12""/>
         </StackPanel>
         <StackPanel DockPanel.Dock=""Right"" Orientation=""Horizontal"">
-          <Button x:Name=""BtnDefaults"" Content=""↺ Standardwerte"" Style=""{StaticResource DarkButton}"" Margin=""0,0,8,0""/>
+          <Button x:Name=""BtnDefaults"" Content=""Standardwerte"" Style=""{StaticResource DarkButton}"" Margin=""0,0,8,0""/>
           <Button x:Name=""BtnCancel"" Content=""Abbrechen"" Style=""{StaticResource DarkButton}"" Margin=""0,0,8,0""/>
           <Button x:Name=""BtnSave"" Content=""💾 Speichern"" Style=""{StaticResource PrimaryButton}""/>
         </StackPanel>
@@ -3325,23 +3586,20 @@ public class CPHInline
           <RowDefinition Height=""*""/>
         </Grid.RowDefinitions>
         <WrapPanel Grid.Row=""0"">
-          <Button x:Name=""Tab1SubBtn0"" Content=""❤️ Sensoren &amp; ANT+"" Style=""{StaticResource DarkButton}"" Margin=""0,0,8,0""/>
-          <Button x:Name=""Tab1SubBtn1"" Content=""⚡ Zonen &amp; Alerts"" Style=""{StaticResource DarkButton}"" Margin=""0,0,8,0""/>
-          <Button x:Name=""Tab1SubBtn2"" Content=""🧪 Live-Simulator"" Style=""{StaticResource DarkButton}"" Margin=""0,0,8,0""/>
-          <Button x:Name=""Tab1SubBtn3"" Content=""🔧 Erweitert (Variablen)"" Style=""{StaticResource DarkButton}""/>
+          <Button x:Name=""Tab1SubBtn0"" Content=""❤️ Sensoren &amp; ANT+"" Style=""{StaticResource DarkButton}"" Padding=""14,6"" Margin=""0,0,8,0""/>
+          <Button x:Name=""Tab1SubBtn1"" Content=""⚡ Zonen &amp; Alerts"" Style=""{StaticResource DarkButton}"" Padding=""14,6"" Margin=""0,0,8,0""/>
+          <Button x:Name=""Tab1SubBtn2"" Content=""🧪 Live-Simulator"" Style=""{StaticResource DarkButton}"" Padding=""14,6"" Margin=""0,0,8,0""/>
+          <Button x:Name=""Tab1SubBtn3"" Content=""🔧 Erweitert (Variablen)"" Style=""{StaticResource DarkButton}"" Padding=""14,6""/>
         </WrapPanel>
         <!-- Sub-Tab 1.0: Sensoren & ANT+ -->
         <ScrollViewer x:Name=""Tab1SubPanel0"" Grid.Row=""2"" VerticalScrollBarVisibility=""Auto"">
           <Grid>
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width=""*""/>
-              <ColumnDefinition Width=""14""/>
-              <ColumnDefinition Width=""*""/>
-            </Grid.ColumnDefinitions>
+            <Grid.ColumnDefinitions><ColumnDefinition Width=""*""/><ColumnDefinition Width=""14""/><ColumnDefinition Width=""*""/></Grid.ColumnDefinitions>
             <Border Grid.Column=""0"" Style=""{StaticResource CardStyle}"">
               <StackPanel>
                 <TextBlock Text=""❤️ GESPEICHERTE ANT+ SENSOREN (BIS ZU 8)"" Style=""{StaticResource CardTitleStyle}""/>
-                <ListBox x:Name=""ListSensors"" Height=""180"" Background=""#17171E"" Foreground=""#F0F0F8"" BorderBrush=""#3A3A4C"" Margin=""0,0,0,10""/>
+                <Border Height=""1"" Background=""#30303E"" Margin=""0,0,0,10""/>
+                <ListBox x:Name=""ListSensors"" Height=""180"" Background=""#17171E"" Foreground=""#F0F0F8"" BorderBrush=""#323242"" Margin=""0,0,0,10""/>
                 <WrapPanel Margin=""0,0,0,10"">
                   <Button x:Name=""BtnScanSensor"" Content=""+ Scannen"" Style=""{StaticResource PrimaryButton}"" Margin=""0,0,6,6""/>
                   <Button x:Name=""BtnConnSensor"" Content=""Verbinden"" Style=""{StaticResource GreenButton}"" Margin=""0,0,6,6""/>
@@ -3360,6 +3618,7 @@ public class CPHInline
             <Border Grid.Column=""2"" Style=""{StaticResource CardStyle}"">
               <StackPanel>
                 <TextBlock Text=""📡 ANT+ STICK, NETWORK KEY &amp; BRIDGE"" Style=""{StaticResource CardTitleStyle}""/>
+                <Border Height=""1"" Background=""#30303E"" Margin=""0,0,0,10""/>
                 <TextBlock x:Name=""TxtDllStatus"" Text=""SDK-DLLs: prüfe..."" Style=""{StaticResource HintStyle}"" Margin=""0,0,0,10""/>
                 <TextBlock Text=""USB-Stick Index:"" Style=""{StaticResource HintStyle}""/>
                 <TextBox x:Name=""TxtUsbIndex"" Style=""{StaticResource DarkTextBox}"" Margin=""0,3,0,8""/>
@@ -3381,14 +3640,11 @@ public class CPHInline
         <!-- Sub-Tab 1.1: Zonen & Alerts -->
         <ScrollViewer x:Name=""Tab1SubPanel1"" Grid.Row=""2"" Visibility=""Collapsed"" VerticalScrollBarVisibility=""Auto"">
           <Grid>
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width=""*""/>
-              <ColumnDefinition Width=""14""/>
-              <ColumnDefinition Width=""*""/>
-            </Grid.ColumnDefinitions>
+            <Grid.ColumnDefinitions><ColumnDefinition Width=""*""/><ColumnDefinition Width=""14""/><ColumnDefinition Width=""*""/></Grid.ColumnDefinitions>
             <Border Grid.Column=""0"" Style=""{StaticResource CardStyle}"">
               <StackPanel>
                 <TextBlock Text=""⚡ HERZFREQUENZZONEN &amp; COOLDOWNS"" Style=""{StaticResource CardTitleStyle}""/>
+                <Border Height=""1"" Background=""#30303E"" Margin=""0,0,0,10""/>
                 <TextBlock Text=""Normal ab (BPM):"" Style=""{StaticResource HintStyle}""/><TextBox x:Name=""TxtZoneNormal"" Style=""{StaticResource DarkTextBox}"" Margin=""0,3,0,6""/>
                 <TextBlock Text=""Elevated ab (BPM):"" Style=""{StaticResource HintStyle}""/><TextBox x:Name=""TxtZoneElevated"" Style=""{StaticResource DarkTextBox}"" Margin=""0,3,0,6""/>
                 <TextBlock Text=""High ab (BPM):"" Style=""{StaticResource HintStyle}""/><TextBox x:Name=""TxtZoneHigh"" Style=""{StaticResource DarkTextBox}"" Margin=""0,3,0,6""/>
@@ -3400,6 +3656,7 @@ public class CPHInline
             <Border Grid.Column=""2"" Style=""{StaticResource CardStyle}"">
               <StackPanel>
                 <TextBlock Text=""🔗 FOLGE-ACTIONS &amp; GLOBAL-VARIABLEN"" Style=""{StaticResource CardTitleStyle}""/>
+                <Border Height=""1"" Background=""#30303E"" Margin=""0,0,0,10""/>
                 <TextBlock Text=""Action OnHeartRateUpdated:"" Style=""{StaticResource HintStyle}""/><TextBox x:Name=""TxtActionUpdated"" Style=""{StaticResource DarkTextBox}"" Margin=""0,3,0,6""/>
                 <TextBlock Text=""Action OnHeartRateZoneChanged:"" Style=""{StaticResource HintStyle}""/><TextBox x:Name=""TxtActionZone"" Style=""{StaticResource DarkTextBox}"" Margin=""0,3,0,6""/>
                 <TextBlock Text=""Action OnHeartRateThresholdReached:"" Style=""{StaticResource HintStyle}""/><TextBox x:Name=""TxtActionThreshold"" Style=""{StaticResource DarkTextBox}"" Margin=""0,3,0,8""/>
@@ -3415,6 +3672,7 @@ public class CPHInline
         <Border x:Name=""Tab1SubPanel2"" Grid.Row=""2"" Visibility=""Collapsed"" Style=""{StaticResource CardStyle}"">
           <StackPanel>
             <TextBlock Text=""🧪 LIVE-SIMULATOR &amp; MONITOR-STEUERUNG"" Style=""{StaticResource CardTitleStyle}""/>
+            <Border Height=""1"" Background=""#30303E"" Margin=""0,0,0,12""/>
             <StackPanel Orientation=""Horizontal"" Margin=""0,0,0,16"">
               <Button x:Name=""BtnStartMonitor"" Content=""▶ ANT+ Monitor starten"" Style=""{StaticResource GreenButton}"" Margin=""0,0,8,0""/>
               <Button x:Name=""BtnStopMonitor"" Content=""■ ANT+ Monitor stoppen"" Style=""{StaticResource DangerButton}""/>
@@ -3428,7 +3686,8 @@ public class CPHInline
         <Border x:Name=""Tab1SubPanel3"" Grid.Row=""2"" Visibility=""Collapsed"" Style=""{StaticResource CardStyle}"">
           <StackPanel>
             <TextBlock Text=""🔧 LIVE GLOBAL-VARIABLEN EDITOR"" Style=""{StaticResource CardTitleStyle}""/>
-            <ListBox x:Name=""ListPluginVars"" Height=""240"" Background=""#17171E"" Foreground=""#F0F0F8"" BorderBrush=""#3A3A4C"" Margin=""0,0,0,10""/>
+            <Border Height=""1"" Background=""#30303E"" Margin=""0,0,0,10""/>
+            <ListBox x:Name=""ListPluginVars"" Height=""240"" Background=""#17171E"" Foreground=""#F0F0F8"" BorderBrush=""#323242"" Margin=""0,0,0,10""/>
             <StackPanel Orientation=""Horizontal"">
               <TextBox x:Name=""TxtVarValue"" Width=""280"" Style=""{StaticResource DarkTextBox}"" Margin=""0,0,8,0""/>
               <Button x:Name=""BtnVarApply"" Content=""💾 Wert setzen"" Style=""{StaticResource PrimaryButton}"" Margin=""0,0,8,0""/>
@@ -3437,113 +3696,173 @@ public class CPHInline
           </StackPanel>
         </Border>
       </Grid>
-      <!-- TAB 2: Sprache & Texte -->
-      <Border x:Name=""TabPanel1"" Visibility=""Collapsed"" Style=""{StaticResource CardStyle}"">
-        <StackPanel>
-          <TextBlock Text=""🌍 SPRACHE &amp; CHAT-TEXTE"" Style=""{StaticResource CardTitleStyle}""/>
-          <TextBlock Text=""Wähle die Sprache für Chat- und Update-Meldungen:"" Style=""{StaticResource HintStyle}"" Margin=""0,0,0,8""/>
-          <ComboBox x:Name=""CmbLanguage"" Style=""{StaticResource DarkComboBox}"" Width=""280"" HorizontalAlignment=""Left"">
-            <ComboBoxItem Content=""🇩🇪 Deutsch (de)"" Tag=""de""/>
-            <ComboBoxItem Content=""🇬🇧 English (en)"" Tag=""en""/>
-            <ComboBoxItem Content=""🇪🇸 Español (es)"" Tag=""es""/>
-            <ComboBoxItem Content=""🇫🇷 Français (fr)"" Tag=""fr""/>
-            <ComboBoxItem Content=""🇧🇷 Português (pt-br)"" Tag=""pt-br""/>
-            <ComboBoxItem Content=""🇹🇷 Türkçe (tr)"" Tag=""tr""/>
-            <ComboBoxItem Content=""🇳🇱 Nederlands (nl)"" Tag=""nl""/>
-            <ComboBoxItem Content=""🇵🇱 Polski (pl)"" Tag=""pl""/>
-            <ComboBoxItem Content=""✏️ Custom"" Tag=""custom""/>
-          </ComboBox>
-        </StackPanel>
-      </Border>
-      <!-- TAB 3: Update & Kanal -->
+
+      <!-- TAB 2: SPRACHE & TEXTE (1:1 sbot_overlay_zelda Layout) -->
+      <Grid x:Name=""TabPanel1"" Visibility=""Collapsed"">
+        <Grid.RowDefinitions>
+          <RowDefinition Height=""Auto""/>
+          <RowDefinition Height=""12""/>
+          <RowDefinition Height=""*""/>
+        </Grid.RowDefinitions>
+        <Border Grid.Row=""0"" Style=""{StaticResource CardStyle}"" Padding=""14,10"">
+          <StackPanel Orientation=""Horizontal"" VerticalAlignment=""Center"">
+            <TextBlock Text=""🌐 Aktive Sprache:"" VerticalAlignment=""Center"" FontWeight=""SemiBold"" Margin=""0,0,10,0""/>
+            <ComboBox x:Name=""CmbLang"" Width=""170"" Style=""{StaticResource DarkComboBox}""/>
+            <Button x:Name=""BtnLoadTemplate"" Content=""📋 Vorlage in Custom übernehmen"" Style=""{StaticResource DarkButton}"" Margin=""12,0,8,0""/>
+            <Button x:Name=""BtnResetTexts"" Content=""↺ Texte zurücksetzen"" Style=""{StaticResource DarkButton}""/>
+          </StackPanel>
+        </Border>
+        <Grid Grid.Row=""2"">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width=""300""/>
+            <ColumnDefinition Width=""14""/>
+            <ColumnDefinition Width=""*""/>
+          </Grid.ColumnDefinitions>
+          <Border Grid.Column=""0"" Style=""{StaticResource CardStyle}"" Padding=""10"">
+            <DockPanel>
+              <TextBlock DockPanel.Dock=""Top"" Text=""📝 NACHRICHTEN-SCHLÜSSEL (8)"" Style=""{StaticResource CardTitleStyle}""/>
+              <ListBox x:Name=""ListMsgs"" Background=""#17171E"" Foreground=""#E8E8F4"" BorderBrush=""#323242"" BorderThickness=""1""/>
+            </DockPanel>
+          </Border>
+          <Border Grid.Column=""2"" Style=""{StaticResource CardStyle}"">
+            <DockPanel LastChildFill=""False"">
+              <StackPanel DockPanel.Dock=""Top"">
+                <TextBlock x:Name=""LblEditKey"" Text=""Text bearbeiten:"" Style=""{StaticResource CardTitleStyle}""/>
+                <TextBox x:Name=""TxtMsgEditor"" Style=""{StaticResource DarkTextBox}"" AcceptsReturn=""True"" TextWrapping=""Wrap"" Height=""96"" VerticalContentAlignment=""Top"" Margin=""0,0,0,10""/>
+                <TextBlock Text=""Platzhalter per Klick einfügen:"" Style=""{StaticResource HintStyle}"" Margin=""0,0,0,6""/>
+                <WrapPanel x:Name=""PnlTokens"" Margin=""0,0,0,12""/>
+              </StackPanel>
+              <Border DockPanel.Dock=""Bottom"" Background=""#17171E"" BorderBrush=""#3E3E54"" BorderThickness=""1"" CornerRadius=""6"" Padding=""12,10"">
+                <StackPanel>
+                  <TextBlock Text=""💬 LIVE-CHAT-VORSCHAU"" Foreground=""#A970FF"" FontSize=""11"" FontWeight=""Bold"" Margin=""0,0,0,4""/>
+                  <TextBlock x:Name=""TxtChatPreview"" Foreground=""#F0F0F8"" FontSize=""12.5"" TextWrapping=""Wrap""/>
+                </StackPanel>
+              </Border>
+            </DockPanel>
+          </Border>
+        </Grid>
+      </Grid>
+
+      <!-- TAB 3: UPDATE & KANAL (1:1 sbot_overlay_zelda Layout) -->
       <Grid x:Name=""TabPanel2"" Visibility=""Collapsed"">
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width=""*""/>
-          <ColumnDefinition Width=""16""/>
-          <ColumnDefinition Width=""*""/>
-        </Grid.ColumnDefinitions>
+        <Grid.ColumnDefinitions><ColumnDefinition Width=""*""/><ColumnDefinition Width=""16""/><ColumnDefinition Width=""*""/></Grid.ColumnDefinitions>
         <Border Grid.Column=""0"" Style=""{StaticResource CardStyle}"">
           <StackPanel>
             <TextBlock Text=""📡 UPDATE-KANAL &amp; AUTOMATIK"" Style=""{StaticResource CardTitleStyle}""/>
-            <Border Background=""#191922"" BorderBrush=""#323242"" BorderThickness=""1"" CornerRadius=""6"" Padding=""12,10"" Margin=""0,0,0,8"">
-              <RadioButton x:Name=""RbChanStable"" Content=""Stable (Offizielle Releases — Empfohlen)"" Style=""{StaticResource DarkRadio}""/>
+            <Border Height=""1"" Background=""#30303E"" Margin=""0,0,0,12""/>
+            <Border x:Name=""BdChanStable"" Background=""#17171E"" BorderBrush=""#323242"" BorderThickness=""1.5"" CornerRadius=""6"" Padding=""12,10"" Margin=""0,0,0,10"">
+              <StackPanel>
+                <RadioButton x:Name=""RbChanStable"" GroupName=""UpdateChan"" Content=""📦 Stable (Offizielle GitHub-Releases)"" Style=""{StaticResource DarkRadio}""/>
+                <TextBlock Text=""Empfohlen für Produktiv-Streams — stabile Releases von main."" Style=""{StaticResource HintStyle}"" Margin=""24,4,0,0""/>
+              </StackPanel>
             </Border>
-            <Border Background=""#191922"" BorderBrush=""#323242"" BorderThickness=""1"" CornerRadius=""6"" Padding=""12,10"" Margin=""0,0,0,14"">
-              <RadioButton x:Name=""RbChanDev"" Content=""Dev (Neueste Vorabversionen vom dev-Branch)"" Style=""{StaticResource DarkRadio}""/>
+            <Border x:Name=""BdChanDev"" Background=""#17171E"" BorderBrush=""#9146FF"" BorderThickness=""1.5"" CornerRadius=""6"" Padding=""12,10"" Margin=""0,0,0,14"">
+              <StackPanel>
+                <RadioButton x:Name=""RbChanDev"" GroupName=""UpdateChan"" Content=""🧪 Dev / Beta (dev-Branch — Vorab-Tests)"" Style=""{StaticResource DarkRadio}""/>
+                <TextBlock Text=""Neueste Features &amp; Fixes direkt vom dev-Branch inkl. Rollback."" Style=""{StaticResource HintStyle}"" Margin=""24,4,0,0""/>
+              </StackPanel>
             </Border>
-            <CheckBox x:Name=""ChkAutoUpdate"" Content=""Beim Start automatisch nach Updates suchen"" Style=""{StaticResource DarkCheckBox}"" Margin=""0,0,0,8""/>
-            <CheckBox x:Name=""ChkUpdateNotify"" Content=""Bei neuem Update im Chat benachrichtigen"" Style=""{StaticResource DarkCheckBox}""/>
+            <CheckBox x:Name=""ChkAutoUpdate"" Content=""Automatisch auf Updates prüfen (alle 24h)"" Style=""{StaticResource DarkCheckBox}"" Margin=""0,0,0,10""/>
+            <CheckBox x:Name=""ChkUpdateNotify"" Content=""Bei neuem Update im Twitch-Chat benachrichtigen"" Style=""{StaticResource DarkCheckBox}"" Margin=""0,0,0,14""/>
+            <Border Height=""1"" Background=""#30303E"" Margin=""0,0,0,12""/>
+            <TextBlock Text=""🔑 GITHUB-TOKEN (OPTIONAL, DPAPI-VERSCHLÜSSELT)"" Style=""{StaticResource CardTitleStyle}""/>
+            <TextBlock x:Name=""TxtTokenStatus"" Text=""Status: wird geprüft..."" Style=""{StaticResource HintStyle}"" Margin=""0,0,0,6""/>
+            <PasswordBox x:Name=""PwdGitHubToken"" Style=""{StaticResource DarkPasswordBox}"" Margin=""0,0,0,8""/>
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width=""*""/><ColumnDefinition Width=""8""/><ColumnDefinition Width=""Auto""/></Grid.ColumnDefinitions>
+              <Button x:Name=""BtnSaveToken"" Grid.Column=""0"" Content=""🔒 Token verschlüsselt speichern"" Style=""{StaticResource DarkButton}""/>
+              <Button x:Name=""BtnClearToken"" Grid.Column=""2"" Content=""🗑️ Entfernen"" Style=""{StaticResource DangerButton}""/>
+            </Grid>
           </StackPanel>
         </Border>
         <Border Grid.Column=""2"" Style=""{StaticResource CardStyle}"">
-          <StackPanel>
-            <TextBlock Text=""🚀 UPDATE-STEUERUNG"" Style=""{StaticResource CardTitleStyle}""/>
-            <Border x:Name=""BdUpdBanner"" Background=""#2E2414"" BorderBrush=""#F59E0B"" BorderThickness=""1"" CornerRadius=""6"" Padding=""12"" Margin=""0,0,0,12"">
-              <StackPanel>
-                <TextBlock Text=""Installierte Version:"" Foreground=""#9A9AB0"" FontSize=""11""/>
-                <TextBlock x:Name=""TxtUpdBannerVer"" Text=""v1.0.0-dev"" FontWeight=""Bold"" FontSize=""14""/>
-                <TextBlock x:Name=""TxtUpdBannerRemote"" Text=""Remote-Version: wird geprüft..."" FontSize=""12"" Margin=""0,4,0,0""/>
-                <TextBlock x:Name=""TxtUpdBannerStatus"" Text=""Prüfe GitHub..."" FontSize=""12"" Margin=""0,4,0,0""/>
-              </StackPanel>
-            </Border>
-            <Button x:Name=""BtnCheckNow"" Content=""🔍 Jetzt auf Updates prüfen"" Style=""{StaticResource DarkButton}"" Margin=""0,0,0,6""/>
-            <Button x:Name=""BtnDlUpdate"" Content=""⬇ Update herunterladen &amp; kopieren"" Style=""{StaticResource PrimaryButton}"" Margin=""0,0,0,6""/>
-            <Button x:Name=""BtnRollback"" Content=""⏪ Rollback auf Stable"" Style=""{StaticResource AmberButton}"" Margin=""0,0,0,6""/>
-            <Button x:Name=""BtnOpenUpdDir"" Content=""📂 Updates-Ordner öffnen"" Style=""{StaticResource DarkButton}""/>
-          </StackPanel>
+          <DockPanel LastChildFill=""False"">
+            <StackPanel DockPanel.Dock=""Top"">
+              <TextBlock Text=""🚀 UPDATE-STEUERUNG"" Style=""{StaticResource CardTitleStyle}""/>
+              <Border Height=""1"" Background=""#30303E"" Margin=""0,0,0,12""/>
+              <Border x:Name=""BdUpdBanner"" Background=""#2E2414"" BorderBrush=""#F59E0B"" BorderThickness=""1.5"" CornerRadius=""6"" Padding=""12,10"" Margin=""0,0,0,12"">
+                <StackPanel>
+                  <TextBlock Text=""Installierte Version:"" Style=""{StaticResource HintStyle}""/>
+                  <TextBlock x:Name=""TxtUpdBannerVer"" Text=""v1.0.0-dev (DEV)"" FontSize=""15"" FontWeight=""Bold"" Foreground=""#FCD34D"" Margin=""0,2,0,2""/>
+                  <TextBlock x:Name=""TxtUpdBannerRemote"" Text=""Remote-Version: wird geprüft..."" Foreground=""#FCD34D"" FontSize=""12"" Margin=""0,0,0,2""/>
+                  <TextBlock x:Name=""TxtUpdBannerStatus"" Text=""Automatischer Abgleich mit GitHub läuft..."" Foreground=""#FDE68A"" FontSize=""12"" TextWrapping=""Wrap""/>
+                </StackPanel>
+              </Border>
+              <Button x:Name=""BtnCheckNow"" Content=""🔍 Jetzt auf Updates prüfen"" Style=""{StaticResource DarkButton}"" Margin=""0,0,0,8""/>
+              <Button x:Name=""BtnDlUpdate"" Content=""⬇️ Update herunterladen (update.sb)"" Style=""{StaticResource PrimaryButton}"" Margin=""0,0,0,8""/>
+              <Button x:Name=""BtnRollback"" Content=""⏪ Rollback auf letztes Stable-Release"" Style=""{StaticResource AmberButton}"" Margin=""0,0,0,8""/>
+              <Button x:Name=""BtnOpenUpdDir"" Content=""📂 Update-Ordner öffnen"" Style=""{StaticResource DarkButton}""/>
+            </StackPanel>
+            <TextBlock DockPanel.Dock=""Bottom"" Text=""Ablage: plugins\sbot_heartrate\updates\&lt;ver|dev-sha&gt;\update.sb"" Style=""{StaticResource HintStyle}""/>
+          </DockPanel>
         </Border>
       </Grid>
-      <!-- TAB 4: System & Status -->
+
+      <!-- TAB 4: SYSTEM & STATUS -->
       <Grid x:Name=""TabPanel3"" Visibility=""Collapsed"">
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width=""*""/>
-          <ColumnDefinition Width=""16""/>
-          <ColumnDefinition Width=""*""/>
-        </Grid.ColumnDefinitions>
+        <Grid.ColumnDefinitions><ColumnDefinition Width=""*""/><ColumnDefinition Width=""16""/><ColumnDefinition Width=""*""/></Grid.ColumnDefinitions>
         <Border Grid.Column=""0"" Style=""{StaticResource CardStyle}"">
           <StackPanel>
-            <DockPanel LastChildFill=""False"" Margin=""0,0,0,10"">
+            <DockPanel LastChildFill=""False"" Margin=""0,0,0,8"">
               <TextBlock DockPanel.Dock=""Left"" Text=""📡 LIVE-STATUS &amp; WARTUNG"" Style=""{StaticResource CardTitleStyle}"" Margin=""0""/>
               <StackPanel DockPanel.Dock=""Right"" Orientation=""Horizontal"" VerticalAlignment=""Center"">
                 <Ellipse Width=""8"" Height=""8"" Fill=""#22C55E"" Margin=""0,0,6,0""/>
                 <TextBlock Text=""BEREIT"" Foreground=""#4ADE80"" FontWeight=""Bold"" FontSize=""11.5""/>
               </StackPanel>
             </DockPanel>
-            <Border Background=""#17171E"" BorderBrush=""#323242"" BorderThickness=""1"" CornerRadius=""6"" Padding=""12"" Margin=""0,0,0,14"">
-              <TextBlock x:Name=""TxtLiveStatus"" Text=""Monitor: GESTOPPT"" Foreground=""#E0E0F0"" TextWrapping=""Wrap""/>
+            <Border Height=""1"" Background=""#30303E"" Margin=""0,0,0,12""/>
+            <Border Background=""#17171E"" BorderBrush=""#3E3E54"" BorderThickness=""1"" CornerRadius=""6"" Padding=""12,10"" Margin=""0,0,0,14"">
+              <TextBlock x:Name=""TxtLiveStatus"" Text=""Monitor: GESTOPPT"" Foreground=""#E8E8F4"" FontSize=""12.5"" TextWrapping=""Wrap"" LineHeight=""20""/>
             </Border>
             <Button x:Name=""BtnReloadSettings"" Content=""🔄 settings.json von Disk neu laden"" Style=""{StaticResource DarkButton}"" Margin=""0,0,0,8""/>
             <Button x:Name=""BtnOpenGitHub"" Content=""🌐 GitHub-Repository öffnen"" Style=""{StaticResource DarkButton}""/>
           </StackPanel>
         </Border>
         <Border Grid.Column=""2"" Style=""{StaticResource CardStyle}"">
-          <DockPanel LastChildFill=""True"">
-            <UniformGrid DockPanel.Dock=""Bottom"" Columns=""2"" Margin=""0,12,0,0"">
-              <Button x:Name=""BtnOpenPluginDir"" Content=""📂 Plugin-Ordner"" Style=""{StaticResource DarkButton}"" Margin=""0,0,6,6""/>
-              <Button x:Name=""BtnOpenDataDir"" Content=""📁 Data-Ordner"" Style=""{StaticResource DarkButton}"" Margin=""6,0,0,6""/>
-              <Button x:Name=""BtnOpenBackupsDir"" Content=""🗂️ Backups-Ordner"" Style=""{StaticResource DarkButton}"" Margin=""0,6,6,0""/>
-              <Button x:Name=""BtnMigrate"" Content=""📋 Legacy-Migration"" Style=""{StaticResource AmberButton}"" Margin=""6,6,0,0""/>
-            </UniformGrid>
-            <StackPanel>
+          <DockPanel LastChildFill=""False"">
+            <StackPanel DockPanel.Dock=""Top"">
               <TextBlock Text=""🛠️ DIAGNOSE, DEBUG &amp; ABLAGE"" Style=""{StaticResource CardTitleStyle}""/>
-              <CheckBox x:Name=""ChkDebug"" Content=""Erweitertes Debug-Logging im Streamer.bot-Log aktivieren"" Style=""{StaticResource DarkCheckBox}"" Margin=""0,0,0,12""/>
-              <Border Background=""#17171E"" BorderBrush=""#323242"" BorderThickness=""1"" CornerRadius=""6"" Padding=""12"">
-                <TextBlock Text=""💾 Einheitliche Plugin-Ablagestruktur:&#x0a;• data\settings.json (Einstellungen)&#x0a;• data\backups\ (Auto-Backups, letzte 10)&#x0a;• data\ant_network_key.txt (DPAPI-Secret)&#x0a;• lib\ (Dynastream ANT+ SDK DLLs)&#x0a;• updates\ (Downloads)"" Style=""{StaticResource HintStyle}""/>
+              <Border Height=""1"" Background=""#30303E"" Margin=""0,0,0,12""/>
+              <CheckBox x:Name=""ChkDebug"" Content=""Erweitertes Debug-Logging im Streamer.bot-Log aktivieren"" Style=""{StaticResource DarkCheckBox}"" Margin=""0,0,0,14""/>
+              <Border Background=""#17171E"" BorderBrush=""#3E3E54"" BorderThickness=""1"" CornerRadius=""6"" Padding=""12,10"" Margin=""0,0,0,14"">
+                <TextBlock Text=""💾 Einheitliche Plugin-Ablagestruktur:&#10;• settings.json: plugins\sbot_heartrate\data\settings.json&#10;• Auto-Backups: plugins\sbot_heartrate\data\backups\ (letzte 10)&#10;• ANT+ Network Key: plugins\sbot_heartrate\data\ant_network_key.txt&#10;• ANT+ SDK DLLs: plugins\sbot_heartrate\lib\&#10;• Updates: plugins\sbot_heartrate\updates\&lt;ver|dev-sha&gt;\"" Style=""{StaticResource HintStyle}"" LineHeight=""18""/>
               </Border>
+            </StackPanel>
+            <StackPanel DockPanel.Dock=""Bottom"">
+              <Grid Margin=""0,0,0,8"">
+                <Grid.ColumnDefinitions><ColumnDefinition Width=""*""/><ColumnDefinition Width=""10""/><ColumnDefinition Width=""*""/></Grid.ColumnDefinitions>
+                <Button x:Name=""BtnOpenPluginDir"" Grid.Column=""0"" Content=""📂 Plugin-Ordner"" Style=""{StaticResource DarkButton}""/>
+                <Button x:Name=""BtnOpenDataDir"" Grid.Column=""2"" Content=""📁 Data-Ordner"" Style=""{StaticResource DarkButton}""/>
+              </Grid>
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width=""*""/><ColumnDefinition Width=""10""/><ColumnDefinition Width=""*""/></Grid.ColumnDefinitions>
+                <Button x:Name=""BtnOpenBackupsDir"" Grid.Column=""0"" Content=""🗂️ Backups-Ordner"" Style=""{StaticResource DarkButton}""/>
+                <Button x:Name=""BtnMigrate"" Grid.Column=""2"" Content=""📋 Legacy-Migration"" Style=""{StaticResource AmberButton}""/>
+              </Grid>
             </StackPanel>
           </DockPanel>
         </Border>
       </Grid>
-      <!-- TAB 5: Changelog -->
-      <Border x:Name=""TabPanel4"" Visibility=""Collapsed"" Style=""{StaticResource CardStyle}"">
-        <DockPanel LastChildFill=""True"">
-          <DockPanel DockPanel.Dock=""Top"" LastChildFill=""False"" Margin=""0,0,0,10"">
-            <TextBlock DockPanel.Dock=""Left"" Text=""📜 CHANGELOG (GITHUB)"" Style=""{StaticResource CardTitleStyle}"" Margin=""0""/>
-            <Button x:Name=""BtnReloadChangelog"" DockPanel.Dock=""Right"" Content=""🔄 Changelog laden"" Style=""{StaticResource DarkButton}""/>
+
+      <!-- TAB 5: CHANGELOG (1:1 sbot_overlay_zelda Layout) -->
+      <Grid x:Name=""TabPanel4"" Visibility=""Collapsed"">
+        <Border Style=""{StaticResource CardStyle}"">
+          <DockPanel LastChildFill=""True"">
+            <DockPanel DockPanel.Dock=""Top"" Margin=""0,0,0,8"">
+              <TextBlock Text=""📜 LETZTE FIXES &amp; ÄNDERUNGEN (GITHUB)"" Foreground=""#D7C2FF"" FontWeight=""Bold"" FontSize=""12.5"" VerticalAlignment=""Center""/>
+              <StackPanel DockPanel.Dock=""Right"" Orientation=""Horizontal"" HorizontalAlignment=""Right"">
+                <Button x:Name=""BtnLogDev"" Content=""🧪 Dev-Commits"" Style=""{StaticResource DarkButton}"" Padding=""10,5"" Margin=""0,0,6,0""/>
+                <Button x:Name=""BtnLogStable"" Content=""📦 Releases"" Style=""{StaticResource DarkButton}"" Padding=""10,5"" Margin=""0,0,10,0""/>
+                <Button x:Name=""BtnReloadChangelog"" Content=""🔄 Aktualisieren"" Style=""{StaticResource DarkButton}"" Padding=""10,5"" Margin=""0,0,6,0""/>
+                <Button x:Name=""BtnLogOpenGitHub"" Content=""🌐 Auf GitHub öffnen"" Style=""{StaticResource DarkButton}"" Padding=""10,5""/>
+              </StackPanel>
+            </DockPanel>
+            <Border DockPanel.Dock=""Top"" Height=""1"" Background=""#30303E"" Margin=""0,0,0,10""/>
+            <TextBlock x:Name=""TxtChangelogMeta"" DockPanel.Dock=""Top"" Text=""Lade Changelog..."" Style=""{StaticResource HintStyle}"" Margin=""0,0,0,10""/>
+            <ListBox x:Name=""ListChangelog"" Background=""#17171E"" Foreground=""#F0F0F8"" BorderBrush=""#323242""/>
           </DockPanel>
-          <ListBox x:Name=""ListChangelog"" Background=""#17171E"" Foreground=""#F0F0F8"" BorderBrush=""#3A3A4C""/>
-        </DockPanel>
-      </Border>
+        </Border>
+      </Grid>
     </Grid>
   </DockPanel>
 </Window>";

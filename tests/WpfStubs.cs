@@ -18,7 +18,13 @@ namespace System.Windows
     public struct Point { public double X, Y; public Point(double x, double y) { X = x; Y = y; } }
     public struct Rect { public double X, Y, Width, Height; public Rect(double x, double y, double w, double h) { X = x; Y = y; Width = w; Height = h; } }
     public class FontWeight { }
-    public static class FontWeights { public static readonly FontWeight Normal = new FontWeight(); public static readonly FontWeight Bold = new FontWeight(); }
+    public static class FontWeights
+    {
+        public static readonly FontWeight Normal = new FontWeight();
+        public static readonly FontWeight Medium = new FontWeight();
+        public static readonly FontWeight SemiBold = new FontWeight();
+        public static readonly FontWeight Bold = new FontWeight();
+    }
     public class UIElement
     {
         public Visibility Visibility { get; set; }
@@ -27,6 +33,8 @@ namespace System.Windows
         public Thickness Margin { get; set; }
         public double Width { get; set; }
         public double Height { get; set; }
+        public object Cursor { get; set; }
+        public bool Focus() { return true; }
     }
     public class Window : UIElement
     {
@@ -50,17 +58,47 @@ namespace System.Windows
 namespace System.Windows.Controls
 {
     public enum Orientation { Horizontal, Vertical }
-    public class Button : UIElement { public object Content { get; set; } public Thickness BorderThickness { get; set; } public event EventHandler Click; }
-    public class TextBlock : UIElement { public string Text { get; set; } public Brush Foreground { get; set; } }
-    public class TextBox : UIElement { public string Text { get; set; } }
+    public class Button : UIElement
+    {
+        public object Content { get; set; }
+        public Brush Background { get; set; }
+        public Brush Foreground { get; set; }
+        public Brush BorderBrush { get; set; }
+        public Thickness BorderThickness { get; set; }
+        public Thickness Padding { get; set; }
+        public double FontSize { get; set; }
+        public FontWeight FontWeight { get; set; }
+        public event EventHandler Click;
+    }
+    public class TextBlock : UIElement { public string Text { get; set; } public Brush Foreground { get; set; } public double FontSize { get; set; } public FontWeight FontWeight { get; set; } public TextWrapping TextWrapping { get; set; } }
+    public class TextBox : UIElement
+    {
+        public string Text { get; set; }
+        public int CaretIndex { get; set; }
+        public bool IsReadOnly { get; set; }
+        public event EventHandler TextChanged;
+    }
     public class PasswordBox : UIElement { public string Password { get; set; } }
     public class CheckBox : UIElement { public bool? IsChecked { get; set; } }
     public class RadioButton : UIElement { public bool? IsChecked { get; set; } public event EventHandler Checked; }
-    public class ComboBox : UIElement { public List<object> Items { get; } = new List<object>(); public object SelectedItem { get; set; } }
+    public class ComboBox : UIElement
+    {
+        public List<object> Items { get; } = new List<object>();
+        public object SelectedItem { get; set; }
+        public int SelectedIndex { get; set; } = -1;
+        public event EventHandler SelectionChanged;
+    }
     public class ComboBoxItem : UIElement { public object Content { get; set; } public object Tag { get; set; } }
-    public class ListBox : UIElement { public List<object> Items { get; } = new List<object>(); public object SelectedItem { get; set; } public int SelectedIndex { get; set; } = -1; }
+    public class ListBox : UIElement
+    {
+        public List<object> Items { get; } = new List<object>();
+        public object SelectedItem { get; set; }
+        public int SelectedIndex { get; set; } = -1;
+        public event EventHandler SelectionChanged;
+    }
     public class Slider : UIElement { public double Value { get; set; } public event EventHandler ValueChanged; }
     public class Border : UIElement { public Brush Background { get; set; } public Brush BorderBrush { get; set; } }
+    public class WrapPanel : UIElement { public List<UIElement> Children { get; } = new List<UIElement>(); }
 }
 
 namespace System.Windows.Controls.Primitives { public class ToggleButton : System.Windows.Controls.Button { } }
@@ -72,7 +110,11 @@ namespace System.Windows.Media
     public struct Color { public byte R, G, B, A; public static Color FromRgb(byte r, byte g, byte b) { return new Color { A = 255, R = r, G = g, B = b }; } }
     public class Brush { public void Freeze() { } }
     public class SolidColorBrush : Brush { public SolidColorBrush(Color c) { } }
-    public static class Brushes { public static readonly Brush White = new SolidColorBrush(Color.FromRgb(255, 255, 255)); }
+    public static class Brushes
+    {
+        public static readonly Brush Transparent = new SolidColorBrush(new Color());
+        public static readonly Brush White = new SolidColorBrush(Color.FromRgb(255, 255, 255));
+    }
     public class Pen { public Pen(Brush b, double t) { } }
     public class ImageSource { public void Freeze() { } }
     public static class PixelFormats { public static readonly object Pbgra32 = new object(); }
