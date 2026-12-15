@@ -436,19 +436,21 @@ public class CPHInline
 
         public static bool CheckSdkDllsPresent(string libDir, out string details)
         {
-            string[] required = new string[] { "ANT_Managed_Library.dll", "ANT_WrappedLib.dll" };
             var missing = new List<string>();
-            for (int i = 0; i < required.Length; i++)
-            {
-                string inLib = !string.IsNullOrEmpty(libDir) ? Path.Combine(libDir, required[i]) : "";
-                string inBase = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, required[i]);
-                if ((!string.IsNullOrEmpty(inLib) && File.Exists(inLib)) || File.Exists(inBase))
-                    continue;
-                missing.Add(required[i]);
-            }
+            bool hasManaged = (!string.IsNullOrEmpty(libDir) && (File.Exists(Path.Combine(libDir, "ANT_NET.dll")) || File.Exists(Path.Combine(libDir, "ANT_Managed_Library.dll"))))
+                || File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ANT_NET.dll"))
+                || File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ANT_Managed_Library.dll"));
+            if (!hasManaged) missing.Add("ANT_NET.dll (oder ANT_Managed_Library.dll)");
+
+            bool hasWrapped = (!string.IsNullOrEmpty(libDir) && File.Exists(Path.Combine(libDir, "ANT_WrappedLib.dll")))
+                || File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ANT_WrappedLib.dll"));
+            if (!hasWrapped) missing.Add("ANT_WrappedLib.dll");
+
             if (missing.Count == 0)
             {
-                details = "OK (ANT_Managed_Library.dll & ANT_WrappedLib.dll gefunden)";
+                string managedName = ((!string.IsNullOrEmpty(libDir) && File.Exists(Path.Combine(libDir, "ANT_NET.dll"))) || File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ANT_NET.dll")))
+                    ? "ANT_NET.dll" : "ANT_Managed_Library.dll";
+                details = "OK (" + managedName + " & ANT_WrappedLib.dll gefunden)";
                 return true;
             }
             details = "Fehlt: " + string.Join(", ", missing.ToArray());
@@ -472,7 +474,7 @@ public class CPHInline
                     string managedPath = ResolveManagedDllPath(libDir);
                     if (string.IsNullOrEmpty(managedPath))
                     {
-                        StatusText = "ANT_Managed_Library.dll nicht gefunden (bitte in plugins\\sbot_heartrate\\lib\\ ablegen)";
+                        StatusText = "ANT_NET.dll / ANT_Managed_Library.dll nicht gefunden (bitte in plugins\\sbot_heartrate\\lib\\ ablegen)";
                         OnError(StatusText);
                         return false;
                     }
@@ -640,13 +642,17 @@ public class CPHInline
 
         private string ResolveManagedDllPath(string libDir)
         {
-            if (!string.IsNullOrEmpty(libDir))
+            string[] names = new string[] { "ANT_NET.dll", "ANT_Managed_Library.dll" };
+            for (int i = 0; i < names.Length; i++)
             {
-                string candidate = Path.Combine(libDir, "ANT_Managed_Library.dll");
-                if (File.Exists(candidate)) return candidate;
+                if (!string.IsNullOrEmpty(libDir))
+                {
+                    string candidate = Path.Combine(libDir, names[i]);
+                    if (File.Exists(candidate)) return candidate;
+                }
+                string baseCandidate = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, names[i]);
+                if (File.Exists(baseCandidate)) return baseCandidate;
             }
-            string baseCandidate = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ANT_Managed_Library.dll");
-            if (File.Exists(baseCandidate)) return baseCandidate;
             return null;
         }
 
@@ -2421,6 +2427,7 @@ public class CPHInline
         var txtVerBadge = (TextBlock)win.FindName("TxtVerBadge");
         var bdChanBadge = (Border)win.FindName("BdChanBadge");
         var txtChanBadge = (TextBlock)win.FindName("TxtChanBadge");
+        var dotFooterStatus = (System.Windows.Shapes.Ellipse)win.FindName("DotFooterStatus");
         var txtFooterStatus = (TextBlock)win.FindName("TxtFooterStatus");
         var btnDefaults = (Button)win.FindName("BtnDefaults");
         var btnCancel = (Button)win.FindName("BtnCancel");
@@ -2841,10 +2848,26 @@ public class CPHInline
             finally { isBindingLang = false; }
             refreshSelectedMsgEditor();
 
+            bool dllsOk = AntManagedReflectionTransport.CheckSdkDllsPresent(ResolveLibDirectory(working.LibDirectory), out string dllInfo);
             if (txtDllStatus != null)
             {
-                AntManagedReflectionTransport.CheckSdkDllsPresent(ResolveLibDirectory(working.LibDirectory), out string dllInfo);
                 txtDllStatus.Text = "SDK-DLLs: " + dllInfo;
+                txtDllStatus.Foreground = dllsOk ? brush(74, 222, 128) : brush(248, 113, 113);
+            }
+            if (txtFooterStatus != null)
+            {
+                if (!dllsOk)
+                {
+                    txtFooterStatus.Text = "⚠ ANT+ SDK-DLLs fehlen (" + dllInfo + ")  •  Bitte in " + FormatChatSafePath(ResolveLibDirectory(working.LibDirectory), false) + " ablegen";
+                    txtFooterStatus.Foreground = brush(248, 113, 113);
+                    if (dotFooterStatus != null) dotFooterStatus.Fill = brush(239, 68, 68);
+                }
+                else
+                {
+                    txtFooterStatus.Text = "Bereit  •  " + FormatChatSafePath(GetSettingsFilePath(), false);
+                    txtFooterStatus.Foreground = brush(154, 154, 176);
+                    if (dotFooterStatus != null) dotFooterStatus.Fill = brush(34, 197, 94);
+                }
             }
             refreshSensorList();
             refreshVarsList();
@@ -3160,7 +3183,22 @@ public class CPHInline
             if (SaveSettings(working))
             {
                 lastKnownSettingsWriteUtc = HasSettingsFile() ? File.GetLastWriteTimeUtc(GetSettingsFilePath()) : DateTime.MinValue;
-                if (txtFooterStatus != null) txtFooterStatus.Text = "Gespeichert  •  " + FormatChatSafePath(GetSettingsFilePath(), false);
+                if (txtFooterStatus != null)
+                {
+                    bool dllsOkAfterSave = AntManagedReflectionTransport.CheckSdkDllsPresent(ResolveLibDirectory(working.LibDirectory), out string dllInfoAfterSave);
+                    if (!dllsOkAfterSave)
+                    {
+                        txtFooterStatus.Text = "Gespeichert  •  ⚠ ANT+ SDK-DLLs fehlen (" + dllInfoAfterSave + ")";
+                        txtFooterStatus.Foreground = brush(248, 113, 113);
+                        if (dotFooterStatus != null) dotFooterStatus.Fill = brush(239, 68, 68);
+                    }
+                    else
+                    {
+                        txtFooterStatus.Text = "Gespeichert  •  " + FormatChatSafePath(GetSettingsFilePath(), false);
+                        txtFooterStatus.Foreground = brush(154, 154, 176);
+                        if (dotFooterStatus != null) dotFooterStatus.Fill = brush(34, 197, 94);
+                    }
+                }
             }
         };
 
@@ -3617,7 +3655,7 @@ public class CPHInline
     <Border DockPanel.Dock=""Bottom"" Background=""{StaticResource BgHeader}"" BorderBrush=""{StaticResource BorderSubtle}"" BorderThickness=""0,1,0,0"" Padding=""16,10"">
       <DockPanel LastChildFill=""False"">
         <StackPanel DockPanel.Dock=""Left"" Orientation=""Horizontal"" VerticalAlignment=""Center"">
-          <Ellipse Width=""8"" Height=""8"" Fill=""#22C55E"" Margin=""0,0,8,0""/>
+          <Ellipse x:Name=""DotFooterStatus"" Width=""8"" Height=""8"" Fill=""#22C55E"" Margin=""0,0,8,0""/>
           <TextBlock x:Name=""TxtFooterStatus"" Text=""Bereit  •  .\plugins\sbot_heartrate\data\settings.json"" Foreground=""#9A9AB0"" FontSize=""12""/>
         </StackPanel>
         <StackPanel DockPanel.Dock=""Right"" Orientation=""Horizontal"">
