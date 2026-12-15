@@ -18,7 +18,7 @@
     <PropertyGroup>
       <TestableMainCsPath>$(IntermediateOutputPath)TestableMain.g.cs</TestableMainCsPath>
     </PropertyGroup>
-    <Exec Command="python3 -c &quot;import pathlib; s = pathlib.Path('../main.cs').read_text(encoding='utf-8').replace('public class CPHInline : IDisposable', 'public class CPHInline : MockCPHBase, IDisposable', 1); p = pathlib.Path(r'$(TestableMainCsPath)'); p.parent.mkdir(parents=True, exist_ok=True); p.write_text(s, encoding='utf-8')&quot;" />
+    <Exec Command="python3 -c &quot;import pathlib; s = pathlib.Path('../main.cs').read_text(encoding='utf-8').replace('public class CPHInline', 'public class CPHInline : MockCPHBase', 1); p = pathlib.Path(r'$(TestableMainCsPath)'); p.parent.mkdir(parents=True, exist_ok=True); p.write_text(s, encoding='utf-8')&quot;" />
     <ItemGroup>
       <Compile Include="$(TestableMainCsPath)" />
     </ItemGroup>

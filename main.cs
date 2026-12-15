@@ -40,7 +40,7 @@ using System.Windows.Threading;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
-public class CPHInline : IDisposable
+public class CPHInline
 {
     // -------------------------------------------------------------------------
     // PLUGIN METADATA & CONSTANTS
