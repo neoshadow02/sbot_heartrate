@@ -116,7 +116,11 @@ public class CPHInline
     private static string CachedSettingsPath = "";
 
     private static AntPlusHrmManager SharedManager;
+    private static BleHeartRateMonitor SharedBleMonitor;
     private static HeartRateBridgeService SharedBridge;
+    private static ushort LastScanDiscoveredId;
+    private static int LastScanDiscoveredBpm;
+    private static int LastScanDiscoveredSeq;
 
     private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(200);
     private static readonly Regex StrictTagNameRegex = new Regex(@"^[vV]?\d+\.\d+(?:\.\d+){0,2}(?:-[0-9A-Za-z.-]+)?$", RegexOptions.Compiled, RegexTimeout);
@@ -177,7 +181,8 @@ public class CPHInline
         public bool UpdateNotifyChat { get; set; }
         public bool DebugMode { get; set; }
 
-        // ANT+ Stick & Transport
+        // Connection Mode ("ant" or "ble") & ANT+ Stick Transport
+        public string ConnectionMode { get; set; }
         public byte UsbDeviceNumber { get; set; }
         public uint BaudRate { get; set; }
         public byte DeviceType { get; set; }
@@ -221,6 +226,7 @@ public class CPHInline
             UpdateNotifyChat = true;
             DebugMode = false;
 
+            ConnectionMode = "ant";
             UsbDeviceNumber = 0;
             BaudRate = 57600;
             DeviceType = 120;
@@ -278,6 +284,7 @@ public class CPHInline
                 CheckForUpdates = CheckForUpdates,
                 UpdateNotifyChat = UpdateNotifyChat,
                 DebugMode = DebugMode,
+                ConnectionMode = ConnectionMode,
                 UsbDeviceNumber = UsbDeviceNumber,
                 BaudRate = BaudRate,
                 DeviceType = DeviceType,
@@ -397,7 +404,7 @@ public class CPHInline
         keyBytes = null;
         if (string.IsNullOrWhiteSpace(hex))
             return false;
-        string cleaned = hex.Trim().Replace("-", "").Replace(":", "").Replace(" ", "").Replace("0x", "").Replace("0X", "");
+        string cleaned = hex.Trim().Replace("-", "").Replace(":", "").Replace(",", "").Replace(" ", "").Replace("0x", "").Replace("0X", "");
         if (cleaned.Length != 16)
             return false;
         byte[] result = new byte[8];
@@ -1131,6 +1138,424 @@ public class CPHInline
     }
 
     // =========================================================================
+    // 2b. WINDOWS NATIVE BLUETOOTH LE (BLE GATT 0x180D / 0x2A37) MONITOR
+    // =========================================================================
+    public static bool TryParseBleHeartRateMeasurement(byte[] data, out int bpm)
+    {
+        bpm = 0;
+        if (data == null || data.Length < 2) return false;
+        bool is16Bit = (data[0] & 0x01) != 0;
+        if (is16Bit)
+        {
+            if (data.Length < 3) return false;
+            bpm = data[1] | (data[2] << 8);
+        }
+        else
+        {
+            bpm = data[1];
+        }
+        return bpm > 0 && bpm <= 255;
+    }
+
+    public class BleHeartRateMonitor : IDisposable
+    {
+        private static readonly Guid GuidHeartRateService = new Guid("0000180D-0000-1000-8000-00805F9B34FB");
+        private const ushort UuidHeartRateMeasurement = 0x2A37;
+        private const ushort UuidCccd = 0x2902;
+
+        private const uint DIGCF_PRESENT = 0x00000002;
+        private const uint DIGCF_DEVICEINTERFACE = 0x00000010;
+        private const uint GENERIC_READ = 0x80000000;
+        private const uint GENERIC_WRITE = 0x40000000;
+        private const uint FILE_SHARE_READ = 0x00000001;
+        private const uint FILE_SHARE_WRITE = 0x00000002;
+        private const uint OPEN_EXISTING = 3;
+        private const uint BLUETOOTH_GATT_FLAG_NONE = 0x00000000;
+        private const int CharacteristicValueChangedEvent = 0;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct SP_DEVICE_INTERFACE_DATA
+        {
+            public int cbSize;
+            public Guid InterfaceClassGuid;
+            public int Flags;
+            public IntPtr Reserved;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct BTH_LE_UUID
+        {
+            public int IsShortUuid;
+            public Guid LongUuid;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct BTH_LE_GATT_SERVICE
+        {
+            public BTH_LE_UUID ServiceUuid;
+            public ushort AttributeHandle;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct BTH_LE_GATT_CHARACTERISTIC
+        {
+            public ushort ServiceHandle;
+            public BTH_LE_UUID CharacteristicUuid;
+            public ushort AttributeHandle;
+            public ushort CharacteristicValueHandle;
+            [MarshalAs(UnmanagedType.U1)] public bool IsBroadcastable;
+            [MarshalAs(UnmanagedType.U1)] public bool IsReadable;
+            [MarshalAs(UnmanagedType.U1)] public bool IsWritable;
+            [MarshalAs(UnmanagedType.U1)] public bool IsWritableWithoutResponse;
+            [MarshalAs(UnmanagedType.U1)] public bool IsSignedWritable;
+            [MarshalAs(UnmanagedType.U1)] public bool IsNotifiable;
+            [MarshalAs(UnmanagedType.U1)] public bool IsIndicatable;
+            [MarshalAs(UnmanagedType.U1)] public bool HasExtendedProperties;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct BTH_LE_GATT_DESCRIPTOR
+        {
+            public ushort ServiceHandle;
+            public ushort CharacteristicHandle;
+            public int DescriptorType;
+            public BTH_LE_UUID DescriptorUuid;
+            public ushort AttributeHandle;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct BTH_LE_GATT_DESCRIPTOR_VALUE_CCCD
+        {
+            public int DescriptorType;
+            public BTH_LE_UUID DescriptorUuid;
+            [MarshalAs(UnmanagedType.U1)] public bool IsSubscribeToNotification;
+            [MarshalAs(UnmanagedType.U1)] public bool IsSubscribeToIndication;
+            public uint DataSize;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct BLUETOOTH_GATT_VALUE_CHANGED_EVENT_REGISTRATION
+        {
+            public ushort NumCharacteristics;
+            public BTH_LE_GATT_CHARACTERISTIC Characteristic;
+        }
+
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        private delegate void GattEventCallback(int eventType, IntPtr eventOutParameter, IntPtr context);
+
+        [DllImport("setupapi.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern IntPtr SetupDiGetClassDevs(ref Guid classGuid, IntPtr enumerator, IntPtr hwndParent, uint flags);
+
+        [DllImport("setupapi.dll", SetLastError = true)]
+        private static extern bool SetupDiEnumDeviceInterfaces(IntPtr deviceInfoSet, IntPtr deviceInfoData, ref Guid interfaceClassGuid, uint memberIndex, ref SP_DEVICE_INTERFACE_DATA deviceInterfaceData);
+
+        [DllImport("setupapi.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool SetupDiGetDeviceInterfaceDetail(IntPtr deviceInfoSet, ref SP_DEVICE_INTERFACE_DATA deviceInterfaceData, IntPtr deviceInterfaceDetailData, uint deviceInterfaceDetailDataSize, out uint requiredSize, IntPtr deviceInfoData);
+
+        [DllImport("setupapi.dll", SetLastError = true)]
+        private static extern bool SetupDiDestroyDeviceInfoList(IntPtr deviceInfoSet);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern IntPtr CreateFile(string fileName, uint desiredAccess, uint shareMode, IntPtr securityAttributes, uint creationDisposition, uint flagsAndAttributes, IntPtr templateFile);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool CloseHandle(IntPtr hObject);
+
+        [DllImport("bluetoothapis.dll", SetLastError = true)]
+        private static extern int BluetoothGATTGetServices(IntPtr hDevice, ushort servicesBufferCount, [Out] BTH_LE_GATT_SERVICE[] servicesBuffer, out ushort servicesBufferActual, uint flags);
+
+        [DllImport("bluetoothapis.dll", SetLastError = true)]
+        private static extern int BluetoothGATTGetCharacteristics(IntPtr hDevice, ref BTH_LE_GATT_SERVICE service, ushort characteristicsBufferCount, [Out] BTH_LE_GATT_CHARACTERISTIC[] characteristicsBuffer, out ushort characteristicsBufferActual, uint flags);
+
+        [DllImport("bluetoothapis.dll", SetLastError = true)]
+        private static extern int BluetoothGATTGetDescriptors(IntPtr hDevice, ref BTH_LE_GATT_CHARACTERISTIC characteristic, ushort descriptorsBufferCount, [Out] BTH_LE_GATT_DESCRIPTOR[] descriptorsBuffer, out ushort descriptorsBufferActual, uint flags);
+
+        [DllImport("bluetoothapis.dll", SetLastError = true)]
+        private static extern int BluetoothGATTSetDescriptorValue(IntPtr hDevice, ref BTH_LE_GATT_DESCRIPTOR descriptor, ref BTH_LE_GATT_DESCRIPTOR_VALUE_CCCD descriptorValue, uint flags);
+
+        [DllImport("bluetoothapis.dll", SetLastError = true)]
+        private static extern int BluetoothGATTRegisterEvent(IntPtr hService, int eventType, ref BLUETOOTH_GATT_VALUE_CHANGED_EVENT_REGISTRATION eventParameterIn, GattEventCallback callback, IntPtr callbackContext, out IntPtr pEventHandle, uint flags);
+
+        [DllImport("bluetoothapis.dll", SetLastError = true)]
+        private static extern int BluetoothGATTUnregisterEvent(IntPtr eventHandle, uint flags);
+
+        private readonly object _lock = new object();
+        private readonly Action<HeartRateSample> _onSample;
+        private readonly Action<string> _logInfo;
+        private readonly Action<string> _logWarn;
+        private IntPtr _deviceHandle = IntPtr.Zero;
+        private IntPtr _eventHandle = IntPtr.Zero;
+        private GattEventCallback _pinnedCallback;
+        private bool _isRunning;
+        private ushort _deviceId;
+        private string _sensorName = "BLE Herzfrequenz";
+        private string _sensorSlug = "primary";
+
+        public bool IsRunning { get { lock (_lock) { return _isRunning; } } }
+        public string StatusText { get; private set; }
+
+        public BleHeartRateMonitor(Action<HeartRateSample> onSample, Action<string> logInfo, Action<string> logWarn)
+        {
+            _onSample = onSample ?? delegate { };
+            _logInfo = logInfo ?? delegate { };
+            _logWarn = logWarn ?? delegate { };
+            StatusText = "BLE nicht gestartet";
+        }
+
+        public static List<string> EnumerateHeartRateDevicePaths()
+        {
+            var result = new List<string>();
+            Guid hrGuid = GuidHeartRateService;
+            IntPtr hDevInfo = SetupDiGetClassDevs(ref hrGuid, IntPtr.Zero, IntPtr.Zero, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
+            if (hDevInfo == IntPtr.Zero || hDevInfo == new IntPtr(-1))
+                return result;
+            try
+            {
+                uint index = 0;
+                while (true)
+                {
+                    var ifData = new SP_DEVICE_INTERFACE_DATA { cbSize = Marshal.SizeOf(typeof(SP_DEVICE_INTERFACE_DATA)) };
+                    if (!SetupDiEnumDeviceInterfaces(hDevInfo, IntPtr.Zero, ref hrGuid, index++, ref ifData))
+                        break;
+                    SetupDiGetDeviceInterfaceDetail(hDevInfo, ref ifData, IntPtr.Zero, 0, out uint reqSize, IntPtr.Zero);
+                    if (reqSize == 0) continue;
+                    IntPtr detailBuf = Marshal.AllocHGlobal((int)reqSize);
+                    try
+                    {
+                        Marshal.WriteInt32(detailBuf, IntPtr.Size == 8 ? 8 : 6);
+                        if (SetupDiGetDeviceInterfaceDetail(hDevInfo, ref ifData, detailBuf, reqSize, out uint _, IntPtr.Zero))
+                        {
+                            string path = Marshal.PtrToStringUni(new IntPtr(detailBuf.ToInt64() + 4));
+                            if (!string.IsNullOrEmpty(path)) result.Add(path);
+                        }
+                    }
+                    finally { Marshal.FreeHGlobal(detailBuf); }
+                }
+            }
+            finally { SetupDiDestroyDeviceInfoList(hDevInfo); }
+            return result;
+        }
+
+        public static ushort ComputeDeviceId(string devicePath)
+        {
+            if (string.IsNullOrEmpty(devicePath)) return 1001;
+            unchecked
+            {
+                int hash = 17;
+                for (int i = 0; i < devicePath.Length; i++)
+                    hash = hash * 31 + char.ToUpperInvariant(devicePath[i]);
+                ushort id = (ushort)(Math.Abs(hash) % 60000 + 1000);
+                return id == 0 ? (ushort)1001 : id;
+            }
+        }
+
+        private static ushort GetShortUuid(BTH_LE_UUID uuid)
+        {
+            if (uuid.IsShortUuid != 0)
+            {
+                byte[] b = uuid.LongUuid.ToByteArray();
+                return (ushort)(b[0] | (b[1] << 8));
+            }
+            byte[] bytes = uuid.LongUuid.ToByteArray();
+            return (ushort)(bytes[0] | (bytes[1] << 8));
+        }
+
+        public bool Start(PluginSettings settings)
+        {
+            lock (_lock)
+            {
+                StopInternal();
+                if (settings != null && settings.SavedSensors != null && settings.SavedSensors.Count > 0)
+                {
+                    SensorProfile primary = settings.SavedSensors[0];
+                    for (int i = 0; i < settings.SavedSensors.Count; i++)
+                        if (settings.SavedSensors[i].IsPrimary) { primary = settings.SavedSensors[i]; break; }
+                    _sensorName = string.IsNullOrWhiteSpace(primary.Name) ? "BLE Herzfrequenz" : primary.Name;
+                    _sensorSlug = string.IsNullOrWhiteSpace(primary.Slug) ? "primary" : primary.Slug;
+                }
+
+                List<string> paths = EnumerateHeartRateDevicePaths();
+                if (paths.Count == 0)
+                {
+                    StatusText = "Kein gekoppelter Bluetooth-LE Herzfrequenz-Sensor gefunden. Bitte Brustgurt anlegen und zuerst in Windows-Einstellungen → Bluetooth koppeln.";
+                    _logWarn(StatusText);
+                    return false;
+                }
+
+                string path = paths[0];
+                _deviceId = ComputeDeviceId(path);
+                IntPtr hDev = CreateFile(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, IntPtr.Zero, OPEN_EXISTING, 0, IntPtr.Zero);
+                if (hDev == IntPtr.Zero || hDev == new IntPtr(-1))
+                {
+                    int err = Marshal.GetLastWin32Error();
+                    StatusText = "BLE-Gerät konnte nicht geöffnet werden (Win32 Fehler " + err + "). Brustgurt aktiv/angelegt?";
+                    _logWarn(StatusText);
+                    return false;
+                }
+                _deviceHandle = hDev;
+
+                ushort svcCount = 0;
+                BluetoothGATTGetServices(_deviceHandle, 0, null, out svcCount, BLUETOOTH_GATT_FLAG_NONE);
+                if (svcCount == 0)
+                {
+                    StopInternal();
+                    StatusText = "Keine BLE GATT-Services gefunden (Sensor evtl. im Standby).";
+                    _logWarn(StatusText);
+                    return false;
+                }
+                var services = new BTH_LE_GATT_SERVICE[svcCount];
+                int hr = BluetoothGATTGetServices(_deviceHandle, svcCount, services, out svcCount, BLUETOOTH_GATT_FLAG_NONE);
+                if (hr != 0)
+                {
+                    StopInternal();
+                    StatusText = "BluetoothGATTGetServices fehlgeschlagen (0x" + hr.ToString("X8", CultureInfo.InvariantCulture) + ").";
+                    _logWarn(StatusText);
+                    return false;
+                }
+
+                BTH_LE_GATT_SERVICE hrService = services[0];
+                for (int i = 0; i < svcCount; i++)
+                {
+                    if (GetShortUuid(services[i].ServiceUuid) == 0x180D) { hrService = services[i]; break; }
+                }
+
+                ushort charCount = 0;
+                BluetoothGATTGetCharacteristics(_deviceHandle, ref hrService, 0, null, out charCount, BLUETOOTH_GATT_FLAG_NONE);
+                if (charCount == 0)
+                {
+                    StopInternal();
+                    StatusText = "Keine BLE Heart-Rate Characteristics (0x2A37) gefunden.";
+                    _logWarn(StatusText);
+                    return false;
+                }
+                var chars = new BTH_LE_GATT_CHARACTERISTIC[charCount];
+                hr = BluetoothGATTGetCharacteristics(_deviceHandle, ref hrService, charCount, chars, out charCount, BLUETOOTH_GATT_FLAG_NONE);
+                if (hr != 0)
+                {
+                    StopInternal();
+                    StatusText = "BluetoothGATTGetCharacteristics fehlgeschlagen (0x" + hr.ToString("X8", CultureInfo.InvariantCulture) + ").";
+                    _logWarn(StatusText);
+                    return false;
+                }
+
+                int hrCharIdx = -1;
+                for (int i = 0; i < charCount; i++)
+                {
+                    if (GetShortUuid(chars[i].CharacteristicUuid) == UuidHeartRateMeasurement) { hrCharIdx = i; break; }
+                }
+                if (hrCharIdx < 0)
+                {
+                    StopInternal();
+                    StatusText = "Heart Rate Measurement Characteristic (0x2A37) nicht gefunden.";
+                    _logWarn(StatusText);
+                    return false;
+                }
+
+                BTH_LE_GATT_CHARACTERISTIC hrChar = chars[hrCharIdx];
+                ushort descCount = 0;
+                BluetoothGATTGetDescriptors(_deviceHandle, ref hrChar, 0, null, out descCount, BLUETOOTH_GATT_FLAG_NONE);
+                if (descCount > 0)
+                {
+                    var descs = new BTH_LE_GATT_DESCRIPTOR[descCount];
+                    if (BluetoothGATTGetDescriptors(_deviceHandle, ref hrChar, descCount, descs, out descCount, BLUETOOTH_GATT_FLAG_NONE) == 0)
+                    {
+                        for (int i = 0; i < descCount; i++)
+                        {
+                            if (GetShortUuid(descs[i].DescriptorUuid) == UuidCccd)
+                            {
+                                var cccd = new BTH_LE_GATT_DESCRIPTOR_VALUE_CCCD
+                                {
+                                    DescriptorType = 2,
+                                    DescriptorUuid = descs[i].DescriptorUuid,
+                                    IsSubscribeToNotification = true,
+                                    IsSubscribeToIndication = false,
+                                    DataSize = 0
+                                };
+                                BluetoothGATTSetDescriptorValue(_deviceHandle, ref descs[i], ref cccd, BLUETOOTH_GATT_FLAG_NONE);
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                _pinnedCallback = OnGattValueChanged;
+                var reg = new BLUETOOTH_GATT_VALUE_CHANGED_EVENT_REGISTRATION
+                {
+                    NumCharacteristics = 1,
+                    Characteristic = hrChar
+                };
+                hr = BluetoothGATTRegisterEvent(_deviceHandle, CharacteristicValueChangedEvent, ref reg, _pinnedCallback, IntPtr.Zero, out _eventHandle, BLUETOOTH_GATT_FLAG_NONE);
+                if (hr != 0)
+                {
+                    StopInternal();
+                    StatusText = "BLE Notification-Registrierung fehlgeschlagen (0x" + hr.ToString("X8", CultureInfo.InvariantCulture) + ").";
+                    _logWarn(StatusText);
+                    return false;
+                }
+
+                _isRunning = true;
+                StatusText = "Aktiv (Bluetooth LE • ID " + _deviceId + ")";
+                _logInfo("Bluetooth LE Herzfrequenz-Monitor gestartet (ID " + _deviceId + ").");
+                return true;
+            }
+        }
+
+        private void OnGattValueChanged(int eventType, IntPtr eventOutParameter, IntPtr context)
+        {
+            try
+            {
+                if (eventOutParameter == IntPtr.Zero) return;
+                // BLUETOOTH_GATT_VALUE_CHANGED_EVENT: ushort ChangedAttributeHandle (offset 0), IntPtr CharacteristicValue (offset IntPtr.Size)
+                IntPtr valuePtr = Marshal.ReadIntPtr(eventOutParameter, IntPtr.Size);
+                if (valuePtr == IntPtr.Zero) return;
+                int dataSize = Marshal.ReadInt32(valuePtr, 0);
+                if (dataSize < 2 || dataSize > 64) return;
+                byte[] data = new byte[dataSize];
+                Marshal.Copy(new IntPtr(valuePtr.ToInt64() + 4), data, 0, dataSize);
+                if (TryParseBleHeartRateMeasurement(data, out int bpm))
+                {
+                    _onSample(new HeartRateSample
+                    {
+                        DeviceNumber = _deviceId,
+                        SensorName = _sensorName,
+                        SensorSlug = _sensorSlug,
+                        IsPrimary = true,
+                        Bpm = bpm,
+                        Connected = true,
+                        TimestampUtc = DateTime.UtcNow
+                    });
+                }
+            }
+            catch { }
+        }
+
+        private void StopInternal()
+        {
+            _isRunning = false;
+            if (_eventHandle != IntPtr.Zero)
+            {
+                try { BluetoothGATTUnregisterEvent(_eventHandle, BLUETOOTH_GATT_FLAG_NONE); } catch { }
+                _eventHandle = IntPtr.Zero;
+            }
+            if (_deviceHandle != IntPtr.Zero)
+            {
+                try { CloseHandle(_deviceHandle); } catch { }
+                _deviceHandle = IntPtr.Zero;
+            }
+            _pinnedCallback = null;
+        }
+
+        public void Dispose()
+        {
+            lock (_lock)
+            {
+                StopInternal();
+                StatusText = "BLE gestoppt";
+            }
+        }
+    }
+
+    // =========================================================================
     // 3. STREAMER.BOT BRIDGE & STATE MANAGER
     // =========================================================================
     public class HeartRateBridgeService
@@ -1358,6 +1783,27 @@ public class CPHInline
             PluginSettings effective = BuildEffectiveSettingsWithArgOverrides();
             EnsureBridge();
 
+            if (string.Equals(effective.ConnectionMode, "ble", StringComparison.OrdinalIgnoreCase))
+            {
+                AntPlusHrmManager oldAnt = null;
+                BleHeartRateMonitor oldBle = null;
+                BleHeartRateMonitor newBle = null;
+                lock (StateLock)
+                {
+                    oldAnt = SharedManager;
+                    SharedManager = null;
+                    oldBle = SharedBleMonitor;
+                    newBle = new BleHeartRateMonitor(
+                        sample => SharedBridge.ProcessSample(sample, effective),
+                        m => CPH.LogInfo(LogTag + " " + SanitizeLogText(m)),
+                        m => CPH.LogWarn(LogTag + " " + SanitizeLogText(m)));
+                    SharedBleMonitor = newBle;
+                }
+                if (oldAnt != null) oldAnt.Dispose();
+                if (oldBle != null) oldBle.Dispose();
+                return newBle.Start(effective);
+            }
+
             string keyHex = GetArgString("hrAntNetworkKey");
             if (string.IsNullOrEmpty(keyHex))
                 keyHex = ReadSecretFile(AntNetworkKeyFileName);
@@ -1383,7 +1829,16 @@ public class CPHInline
                 SharedManager = new AntPlusHrmManager(
                     transport,
                     sample => SharedBridge.ProcessSample(sample, effective),
-                    (devId, bpm) => CPH.LogInfo(LogTag + " Scan entdeckt: Sensor ID " + devId + " (" + bpm + " BPM)"),
+                    (devId, bpm) =>
+                    {
+                        lock (StateLock)
+                        {
+                            LastScanDiscoveredId = devId;
+                            LastScanDiscoveredBpm = bpm;
+                            LastScanDiscoveredSeq++;
+                        }
+                        CPH.LogInfo(LogTag + " Scan entdeckt: Sensor ID " + devId + " (" + bpm + " BPM)");
+                    },
                     m => CPH.LogInfo(LogTag + " " + SanitizeLogText(m)),
                     m => CPH.LogWarn(LogTag + " " + SanitizeLogText(m)));
                 return SharedManager.Start(effective, keyBytes, libDir);
@@ -1401,14 +1856,19 @@ public class CPHInline
         try
         {
             AntPlusHrmManager toDispose = null;
+            BleHeartRateMonitor bleToDispose = null;
             lock (StateLock)
             {
                 toDispose = SharedManager;
                 SharedManager = null;
+                bleToDispose = SharedBleMonitor;
+                SharedBleMonitor = null;
             }
             if (toDispose != null)
                 toDispose.Dispose();
-            CPH.LogInfo(LogTag + " ANT+ Monitor gestoppt.");
+            if (bleToDispose != null)
+                bleToDispose.Dispose();
+            CPH.LogInfo(LogTag + " Herzfrequenz-Monitor gestoppt.");
             return true;
         }
         catch (Exception ex)
@@ -1580,9 +2040,9 @@ public class CPHInline
         if (string.IsNullOrWhiteSpace(s.WebSocketEventName)) s.WebSocketEventName = "heartrate:update";
         if (string.IsNullOrWhiteSpace(s.LibDirectory)) s.LibDirectory = @".\lib";
 
-        if (s.SavedSensors == null || s.SavedSensors.Count == 0)
+        if (s.SavedSensors == null)
         {
-            s.SavedSensors = new List<SensorProfile> { new SensorProfile() };
+            s.SavedSensors = new List<SensorProfile>();
         }
         bool hasPrimary = false;
         for (int i = 0; i < s.SavedSensors.Count; i++)
@@ -2484,7 +2944,14 @@ public class CPHInline
         var chkWsBroadcast = (CheckBox)win.FindName("ChkWsBroadcast");
         var pwdAntKey = (PasswordBox)win.FindName("PwdAntKey");
         var btnSaveAntKey = (Button)win.FindName("BtnSaveAntKey");
+        var cmbConnectionMode = (ComboBox)win.FindName("CmbConnectionMode");
         var txtDllStatus = (TextBlock)win.FindName("TxtDllStatus");
+        if (cmbConnectionMode != null)
+        {
+            cmbConnectionMode.Items.Clear();
+            cmbConnectionMode.Items.Add("ANT+ (USB-Stick)");
+            cmbConnectionMode.Items.Add("Bluetooth LE (Windows)");
+        }
 
         // Tab 1.1: Zones & Alerts
         var txtZoneNormal = (TextBox)win.FindName("TxtZoneNormal");
@@ -2848,23 +3315,29 @@ public class CPHInline
             finally { isBindingLang = false; }
             refreshSelectedMsgEditor();
 
-            bool dllsOk = AntManagedReflectionTransport.CheckSdkDllsPresent(ResolveLibDirectory(working.LibDirectory), out string dllInfo);
+            if (cmbConnectionMode != null)
+                cmbConnectionMode.SelectedIndex = string.Equals(working.ConnectionMode, "ble", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+
+            bool isBleMode = string.Equals(working.ConnectionMode, "ble", StringComparison.OrdinalIgnoreCase);
+            bool dllsOk = isBleMode || AntManagedReflectionTransport.CheckSdkDllsPresent(ResolveLibDirectory(working.LibDirectory), out string dllInfo);
+            string dllInfoText = isBleMode ? "Bluetooth LE (Windows) — keine externen DLLs nötig" : "";
+            if (!isBleMode) AntManagedReflectionTransport.CheckSdkDllsPresent(ResolveLibDirectory(working.LibDirectory), out dllInfoText);
             if (txtDllStatus != null)
             {
-                txtDllStatus.Text = "SDK-DLLs: " + dllInfo;
+                txtDllStatus.Text = isBleMode ? dllInfoText : ("SDK-DLLs: " + dllInfoText);
                 txtDllStatus.Foreground = dllsOk ? brush(74, 222, 128) : brush(248, 113, 113);
             }
             if (txtFooterStatus != null)
             {
                 if (!dllsOk)
                 {
-                    txtFooterStatus.Text = "⚠ ANT+ SDK-DLLs fehlen (" + dllInfo + ")  •  Bitte in " + FormatChatSafePath(ResolveLibDirectory(working.LibDirectory), false) + " ablegen";
+                    txtFooterStatus.Text = "⚠ ANT+ SDK-DLLs fehlen (" + dllInfoText + ")  •  Bitte in " + FormatChatSafePath(ResolveLibDirectory(working.LibDirectory), false) + " ablegen";
                     txtFooterStatus.Foreground = brush(248, 113, 113);
                     if (dotFooterStatus != null) dotFooterStatus.Fill = brush(239, 68, 68);
                 }
                 else
                 {
-                    txtFooterStatus.Text = "Bereit  •  " + FormatChatSafePath(GetSettingsFilePath(), false);
+                    txtFooterStatus.Text = (isBleMode ? "Bereit (Bluetooth LE)  •  " : "Bereit  •  ") + FormatChatSafePath(GetSettingsFilePath(), false);
                     txtFooterStatus.Foreground = brush(154, 154, 176);
                     if (dotFooterStatus != null) dotFooterStatus.Fill = brush(34, 197, 94);
                 }
@@ -2876,6 +3349,7 @@ public class CPHInline
 
         Action readFromUi = delegate
         {
+            if (cmbConnectionMode != null) working.ConnectionMode = cmbConnectionMode.SelectedIndex == 1 ? "ble" : "ant";
             if (txtUsbIndex != null && byte.TryParse(txtUsbIndex.Text, out byte usbIdx)) working.UsbDeviceNumber = usbIdx;
             if (txtMinInterval != null && int.TryParse(txtMinInterval.Text, out int minMs)) working.MinUpdateIntervalMs = minMs;
             if (txtWsEvent != null) working.WebSocketEventName = txtWsEvent.Text.Trim();
@@ -2991,16 +3465,116 @@ public class CPHInline
             if (idx < 0 || idx >= working.SavedSensors.Count) return;
             if (SharedManager != null) SharedManager.DisconnectSensor(working.SavedSensors[idx].DeviceNumber);
         };
-        if (btnScanSensor != null) btnScanSensor.Click += delegate
+        if (cmbConnectionMode != null) cmbConnectionMode.SelectionChanged += delegate
         {
-            if (SharedManager != null && SharedManager.IsRunning)
+            bool bleSelected = cmbConnectionMode.SelectedIndex == 1;
+            working.ConnectionMode = bleSelected ? "ble" : "ant";
+            if (bleSelected)
             {
-                if (SharedManager.IsScanning) SharedManager.StopScan();
-                else SharedManager.StartScan();
+                if (txtDllStatus != null) { txtDllStatus.Text = "Bluetooth LE (Windows) — keine externen DLLs nötig"; txtDllStatus.Foreground = brush(74, 222, 128); }
+                if (txtFooterStatus != null) { txtFooterStatus.Text = "Bereit (Bluetooth LE)  •  " + FormatChatSafePath(GetSettingsFilePath(), false); txtFooterStatus.Foreground = brush(154, 154, 176); }
+                if (dotFooterStatus != null) dotFooterStatus.Fill = brush(34, 197, 94);
             }
             else
             {
-                MessageBox.Show(win, "Bitte zuerst den ANT+ Monitor starten (Tab Live-Simulator oder Action Start Monitor).", "Hinweis", MessageBoxButton.OK, MessageBoxImage.Information);
+                bool ok = AntManagedReflectionTransport.CheckSdkDllsPresent(ResolveLibDirectory(working.LibDirectory), out string info);
+                if (txtDllStatus != null) { txtDllStatus.Text = "SDK-DLLs: " + info; txtDllStatus.Foreground = ok ? brush(74, 222, 128) : brush(248, 113, 113); }
+                if (txtFooterStatus != null)
+                {
+                    txtFooterStatus.Text = ok ? ("Bereit  •  " + FormatChatSafePath(GetSettingsFilePath(), false)) : ("⚠ ANT+ SDK-DLLs fehlen (" + info + ")");
+                    txtFooterStatus.Foreground = ok ? brush(154, 154, 176) : brush(248, 113, 113);
+                }
+                if (dotFooterStatus != null) dotFooterStatus.Fill = ok ? brush(34, 197, 94) : brush(239, 68, 68);
+            }
+        };
+        if (btnScanSensor != null) btnScanSensor.Click += delegate
+        {
+            readFromUi();
+            if (string.Equals(working.ConnectionMode, "ble", StringComparison.OrdinalIgnoreCase))
+            {
+                SaveSettings(working);
+                List<string> blePaths = BleHeartRateMonitor.EnumerateHeartRateDevicePaths();
+                if (blePaths.Count == 0)
+                {
+                    string msg = "Kein gekoppelter Bluetooth-LE Herzfrequenz-Sensor gefunden.\n\nBitte Brustgurt anlegen (Kontakte leicht anfeuchten) und zuerst in Windows-Einstellungen → Bluetooth & Geräte koppeln.";
+                    if (txtFooterStatus != null) { txtFooterStatus.Text = "⚠ Kein gekoppelter BLE-Sensor gefunden"; txtFooterStatus.Foreground = brush(248, 113, 113); }
+                    if (dotFooterStatus != null) dotFooterStatus.Fill = brush(239, 68, 68);
+                    MessageBox.Show(win, msg, "Bluetooth LE Scan", MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
+                ushort bleId = BleHeartRateMonitor.ComputeDeviceId(blePaths[0]);
+                if (txtNewSensorId != null) txtNewSensorId.Text = bleId.ToString(CultureInfo.InvariantCulture);
+                if (txtNewSensorName != null && string.IsNullOrWhiteSpace(txtNewSensorName.Text)) txtNewSensorName.Text = "BLE Brustgurt";
+                bool bleStarted = StartMonitor();
+                if (bleStarted)
+                {
+                    if (txtFooterStatus != null) { txtFooterStatus.Text = "✅ Bluetooth LE Sensor gefunden & verbunden (ID " + bleId + ")"; txtFooterStatus.Foreground = brush(74, 222, 128); }
+                    if (dotFooterStatus != null) dotFooterStatus.Fill = brush(34, 197, 94);
+                }
+                else
+                {
+                    string err = SharedBleMonitor != null ? SharedBleMonitor.StatusText : "BLE-Verbindung fehlgeschlagen.";
+                    if (txtFooterStatus != null) { txtFooterStatus.Text = "⚠ " + err; txtFooterStatus.Foreground = brush(248, 113, 113); }
+                    if (dotFooterStatus != null) dotFooterStatus.Fill = brush(239, 68, 68);
+                    MessageBox.Show(win, err, "Bluetooth LE Scan", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+                return;
+            }
+            if (SharedManager == null || !SharedManager.IsRunning)
+            {
+                bool started = StartMonitor();
+                if (!started || SharedManager == null || !SharedManager.IsRunning)
+                {
+                    string reason = SharedManager != null && !string.IsNullOrEmpty(SharedManager.TransportStatus)
+                        ? SharedManager.TransportStatus
+                        : "ANT+ Monitor konnte nicht gestartet werden (USB-Stick, SDK-DLLs oder Network Key prüfen — siehe Streamer.bot Log).";
+                    if (txtFooterStatus != null)
+                    {
+                        txtFooterStatus.Text = "⚠ " + reason;
+                        txtFooterStatus.Foreground = brush(248, 113, 113);
+                        if (dotFooterStatus != null) dotFooterStatus.Fill = brush(239, 68, 68);
+                    }
+                    MessageBox.Show(win, reason, "ANT+ Scan", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+            }
+            if (SharedManager.IsScanning)
+            {
+                SharedManager.StopScan();
+                btnScanSensor.Content = "+ Scannen";
+                if (txtFooterStatus != null)
+                {
+                    txtFooterStatus.Text = "Scan gestoppt  •  " + FormatChatSafePath(GetSettingsFilePath(), false);
+                    txtFooterStatus.Foreground = brush(154, 154, 176);
+                    if (dotFooterStatus != null) dotFooterStatus.Fill = brush(34, 197, 94);
+                }
+            }
+            else
+            {
+                bool scanOk = SharedManager.StartScan();
+                if (scanOk)
+                {
+                    btnScanSensor.Content = "⏹ Scan stoppen";
+                    if (txtFooterStatus != null)
+                    {
+                        txtFooterStatus.Text = "🔍 Scanne nach ANT+ Sensoren (Brustgurt anlegen)...";
+                        txtFooterStatus.Foreground = brush(96, 165, 250);
+                        if (dotFooterStatus != null) dotFooterStatus.Fill = brush(59, 130, 246);
+                    }
+                }
+                else
+                {
+                    string reason = !string.IsNullOrEmpty(SharedManager.TransportStatus)
+                        ? SharedManager.TransportStatus
+                        : "Scan-Kanal konnte nicht geöffnet werden (alle ANT+ Kanäle belegt oder USB-Stick getrennt).";
+                    if (txtFooterStatus != null)
+                    {
+                        txtFooterStatus.Text = "⚠ " + reason;
+                        txtFooterStatus.Foreground = brush(248, 113, 113);
+                        if (dotFooterStatus != null) dotFooterStatus.Fill = brush(239, 68, 68);
+                    }
+                    MessageBox.Show(win, reason, "ANT+ Scan", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
             }
         };
         if (btnSaveAntKey != null) btnSaveAntKey.Click += delegate
@@ -3185,7 +3759,9 @@ public class CPHInline
                 lastKnownSettingsWriteUtc = HasSettingsFile() ? File.GetLastWriteTimeUtc(GetSettingsFilePath()) : DateTime.MinValue;
                 if (txtFooterStatus != null)
                 {
-                    bool dllsOkAfterSave = AntManagedReflectionTransport.CheckSdkDllsPresent(ResolveLibDirectory(working.LibDirectory), out string dllInfoAfterSave);
+                    bool isBleAfterSave = string.Equals(working.ConnectionMode, "ble", StringComparison.OrdinalIgnoreCase);
+                    string dllInfoAfterSave = "";
+                    bool dllsOkAfterSave = isBleAfterSave || AntManagedReflectionTransport.CheckSdkDllsPresent(ResolveLibDirectory(working.LibDirectory), out dllInfoAfterSave);
                     if (!dllsOkAfterSave)
                     {
                         txtFooterStatus.Text = "Gespeichert  •  ⚠ ANT+ SDK-DLLs fehlen (" + dllInfoAfterSave + ")";
@@ -3194,7 +3770,7 @@ public class CPHInline
                     }
                     else
                     {
-                        txtFooterStatus.Text = "Gespeichert  •  " + FormatChatSafePath(GetSettingsFilePath(), false);
+                        txtFooterStatus.Text = (isBleAfterSave ? "Gespeichert (Bluetooth LE)  •  " : "Gespeichert  •  ") + FormatChatSafePath(GetSettingsFilePath(), false);
                         txtFooterStatus.Foreground = brush(154, 154, 176);
                         if (dotFooterStatus != null) dotFooterStatus.Fill = brush(34, 197, 94);
                     }
@@ -3203,12 +3779,40 @@ public class CPHInline
         };
 
         // 1s Live Refresh Timer
+        int lastSeenScanSeq = 0;
+        lock (StateLock) { lastSeenScanSeq = LastScanDiscoveredSeq; }
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         timer.Tick += delegate
         {
             if (isWindowClosed) return;
             try
             {
+                if (btnScanSensor != null)
+                {
+                    bool scanningNow = SharedManager != null && SharedManager.IsScanning;
+                    btnScanSensor.Content = scanningNow ? "⏹ Scan stoppen" : "+ Scannen";
+                }
+                ushort foundId = 0;
+                int foundBpm = 0;
+                int curSeq = 0;
+                lock (StateLock)
+                {
+                    curSeq = LastScanDiscoveredSeq;
+                    foundId = LastScanDiscoveredId;
+                    foundBpm = LastScanDiscoveredBpm;
+                }
+                if (curSeq != lastSeenScanSeq && foundId > 0)
+                {
+                    lastSeenScanSeq = curSeq;
+                    if (txtNewSensorId != null) txtNewSensorId.Text = foundId.ToString(CultureInfo.InvariantCulture);
+                    if (txtFooterStatus != null)
+                    {
+                        txtFooterStatus.Text = "✅ ANT+ Sensor gefunden: ID " + foundId + " (" + foundBpm + " BPM) — jetzt '+ Hinzufügen' klicken";
+                        txtFooterStatus.Foreground = brush(74, 222, 128);
+                        if (dotFooterStatus != null) dotFooterStatus.Fill = brush(34, 197, 94);
+                    }
+                    if (SharedManager != null && SharedManager.IsScanning) SharedManager.StopScan();
+                }
                 if (HasSettingsFile())
                 {
                     DateTime curWrite = File.GetLastWriteTimeUtc(GetSettingsFilePath());
@@ -3706,8 +4310,10 @@ public class CPHInline
             </Border>
             <Border Grid.Column=""2"" Style=""{StaticResource CardStyle}"">
               <StackPanel>
-                <TextBlock Text=""📡 ANT+ STICK, NETWORK KEY &amp; BRIDGE"" Style=""{StaticResource CardTitleStyle}""/>
+                <TextBlock Text=""📡 VERBINDUNG, ANT+ / BLUETOOTH LE &amp; BRIDGE"" Style=""{StaticResource CardTitleStyle}""/>
                 <Border Height=""1"" Background=""#30303E"" Margin=""0,0,0,10""/>
+                <TextBlock Text=""Verbindungsmodus:"" Style=""{StaticResource HintStyle}""/>
+                <ComboBox x:Name=""CmbConnectionMode"" Margin=""0,3,0,8""/>
                 <TextBlock x:Name=""TxtDllStatus"" Text=""SDK-DLLs: prüfe..."" Style=""{StaticResource HintStyle}"" Margin=""0,0,0,10""/>
                 <TextBlock Text=""USB-Stick Index:"" Style=""{StaticResource HintStyle}""/>
                 <TextBox x:Name=""TxtUsbIndex"" Style=""{StaticResource DarkTextBox}"" Margin=""0,3,0,8""/>
