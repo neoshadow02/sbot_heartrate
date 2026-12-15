@@ -263,12 +263,14 @@ def main():
     ]))
     update_str = encode_sb(wrap_root([core_action]))
 
-    IMPORT_SB.write_text(import_str + "\n", encoding="ascii")
-    UPDATE_SB.write_text(update_str + "\n", encoding="ascii")
+    import_bytes = (import_str + "\n").encode("ascii")
+    update_bytes = (update_str + "\n").encode("ascii")
+    IMPORT_SB.write_bytes(import_bytes)
+    UPDATE_SB.write_bytes(update_bytes)
 
-    h_imp = hashlib.sha256(import_str.encode("utf-8")).hexdigest()
-    h_upd = hashlib.sha256(update_str.encode("utf-8")).hexdigest()
-    SHA256SUMS.write_text(f"{h_imp}  import.sb\n{h_upd}  update.sb\n", encoding="utf-8")
+    h_imp = hashlib.sha256(import_bytes).hexdigest()
+    h_upd = hashlib.sha256(update_bytes).hexdigest()
+    SHA256SUMS.write_bytes(f"{h_imp}  import.sb\n{h_upd}  update.sb\n".encode("utf-8"))
 
     if README_MD.exists():
         readme = README_MD.read_text(encoding="utf-8")
