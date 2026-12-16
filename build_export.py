@@ -16,6 +16,7 @@ IMPORT_SB = REPO / "import.sb"
 UPDATE_SB = REPO / "update.sb"
 SHA256SUMS = REPO / "SHA256SUMS"
 README_MD = REPO / "README.md"
+CATALOG_JSON = REPO / "plugin.catalog.json"
 
 DEFAULT_QUEUE = "00000000-0000-0000-0000-000000000000"
 
@@ -278,6 +279,12 @@ def main():
         replacement = f"<!-- IMPORT_SB_START -->\n<details>\n<summary>📦 Streamer.bot Import-String (import.sb) aufklappen</summary>\n\n```text\n{import_str}\n```\n\n</details>\n<!-- IMPORT_SB_END -->"
         if marker_pat.search(readme):
             README_MD.write_text(marker_pat.sub(replacement, readme), encoding="utf-8")
+
+    if CATALOG_JSON.exists():
+        catalog = json.loads(CATALOG_JSON.read_text(encoding="utf-8"))
+        if catalog.get("version") != version:
+            catalog["version"] = version
+            CATALOG_JSON.write_text(json.dumps(catalog, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
     print(f"[OK] Exported import.sb ({len(import_str)} chars), update.sb ({len(update_str)} chars), SHA256SUMS (v{version})")
 
