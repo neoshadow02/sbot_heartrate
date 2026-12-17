@@ -10,7 +10,7 @@ import json
 import pathlib
 import re
 
-REPO = pathlib.Path(__file__).resolve().parent
+REPO = pathlib.Path(__file__).resolve().parent.parent
 MAIN_CS = REPO / "main.cs"
 IMPORT_SB = REPO / "import.sb"
 UPDATE_SB = REPO / "update.sb"

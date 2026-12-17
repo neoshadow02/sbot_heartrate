@@ -66,3 +66,14 @@ tests/bin/
 tests/obj/
 __pycache__/
 *.pyc
+
+# Standard sbot_* ignores
+bin/
+obj/
+*_auth.txt
+*_api_key.txt
+.vs/
+*.user
+*.suo
+.DS_Store
+Thumbs.db
