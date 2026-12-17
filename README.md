@@ -17,12 +17,13 @@ Aus Lizenzgründen (Garmin ANT+ Adopter Agreement) werden die offiziellen Dynast
 2. Lade folgende Pakete herunter:
    - **`ANT Libraries` → `ANT PC SDK - API Libraries and sample source code`**
    - **`Software Tools` → `ANT USB Driver - Windows`** (Treiber für USB2 / USB-m Stick)
-3. Kopiere die **64-Bit (x64)** DLLs aus dem SDK nach `<Streamer.bot>\plugins\sbot_heartrate\lib\`:
-   - `ANT_Managed_Library.dll`
+3. Kopiere diese **4 DLLs** aus `ANT-SDK_PC.3.5.zip\ANT-SDK_PC.3.5\Bin\` nach `<Streamer.bot>\plugins\sbot_heartrate\lib\`:
+   - `ANT_NET.dll`
    - `ANT_WrappedLib.dll`
    - `DSI_CP310xManufacturing_3_1.dll`
    - `DSI_SiUSBXp_3_1.dll`
-4. Trage deinen **ANT+ Network Key** (aus dem *ANT+ Managed Network Document* / *HRM Device Profile* auf derselben Garmin-Seite) einmalig in der GUI unter **1. Sensor & Zonen → Sensoren & ANT+ → ANT+ Network Key** ein (wird lokal DPAPI-verschlüsselt in `plugins\sbot_heartrate\data\ant_network_key.txt` gespeichert).
+   - *(Hinweis: Die offiziellen ANT+-SDK-DLLs sind 32-Bit. Unter **Streamer.bot 64-Bit (x64)** baut und startet `sbot_heartrate` beim ersten Start automatisch eine kleine, lizenzkonforme 32-Bit-Bridge im `lib`-Ordner — du musst nichts weiter einrichten. Alternativ steht in der GUI auch ein **Bluetooth LE (Windows)**-Modus komplett ohne DLLs zur Verfügung.)*
+4. Hole dir deinen **64-Bit ANT+ Network Key** auf der offiziellen Garmin-Seite **[Network Keys | ANT Wireless Networks | Garmin Developers](https://developer.garmin.com/ant-program/ant-ant-plus/network-keys/)** und trage ihn einmalig in der GUI unter **1. Sensor & Zonen → Sensoren & ANT+ → ANT+ Network Key** ein (akzeptiert u. a. `0x00, 0x00, ...`, `XX-XX-...` oder `XXXXXXXXXXXXXXXX`; wird lokal DPAPI-verschlüsselt in `plugins\sbot_heartrate\data\ant_network_key.txt` gespeichert).
 
 ---
 

@@ -404,7 +404,7 @@ public class CPHInline
         keyBytes = null;
         if (string.IsNullOrWhiteSpace(hex))
             return false;
-        string cleaned = hex.Trim().Replace("-", "").Replace(":", "").Replace(",", "").Replace(" ", "").Replace("0x", "").Replace("0X", "");
+        string cleaned = hex.Trim().Replace("-", "").Replace(":", "").Replace(",", "").Replace(" ", "").Replace("\t", "").Replace("\r", "").Replace("\n", "").Replace("\"", "").Replace("'", "").Replace("0x", "").Replace("0X", "");
         if (cleaned.Length != 16)
             return false;
         byte[] result = new byte[8];
