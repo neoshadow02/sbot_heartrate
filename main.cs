@@ -2442,9 +2442,9 @@ internal static class Program
                 {
                     return new SensorRuntimeState
                     {
-                        Bpm = st.Bpm,
+                        LastBpm = st.LastBpm,
                         Connected = st.Connected,
-                        Zone = st.Zone,
+                        LastZone = st.LastZone,
                         LastPublishedUtc = st.LastPublishedUtc
                     };
                 }
@@ -4185,7 +4185,7 @@ internal static class Program
                 bool isConn = st != null && st.Connected;
                 string statusIcon = isConn ? "🟢 " : "⚪ ";
                 string statusTag = isConn
-                    ? (st.Bpm > 0 ? (" [VERBUNDEN • " + st.Bpm + " BPM]") : " [VERBUNDEN]")
+                    ? (st.LastBpm > 0 ? (" [VERBUNDEN • " + st.LastBpm + " BPM]") : " [VERBUNDEN]")
                     : " [OFFLINE]";
                 string line = statusIcon + (i + 1) + ". " + p.Name + " (" + idStr + ")" + badge + statusTag;
                 entries.Add(Tuple.Create(line, isConn));
