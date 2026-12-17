@@ -2432,6 +2432,34 @@ internal static class Program
             }
         }
 
+        public SensorRuntimeState GetSensorState(string slug)
+        {
+            if (string.IsNullOrWhiteSpace(slug)) return null;
+            lock (_lock)
+            {
+                SensorRuntimeState st;
+                if (_lastStates.TryGetValue(slug.Trim(), out st) && st != null)
+                {
+                    return new SensorRuntimeState
+                    {
+                        Bpm = st.Bpm,
+                        Connected = st.Connected,
+                        Zone = st.Zone,
+                        LastPublishedUtc = st.LastPublishedUtc
+                    };
+                }
+                return null;
+            }
+        }
+
+        public void ClearStates()
+        {
+            lock (_lock)
+            {
+                _lastStates.Clear();
+            }
+        }
+
         private CPHInline GetHost()
         {
             lock (_lock)
@@ -2624,6 +2652,69 @@ internal static class Program
     // =========================================================================
     // 4. STREAMER.BOT ENTRY POINTS & LIFECYCLE
     // =========================================================================
+    public void Init()
+    {
+        try
+        {
+            PluginSettings settings = LoadSettings();
+            ResetHeartRateGlobalState(settings, false);
+            if (settings != null && settings.AutoStartOnLaunch)
+            {
+                CPH.LogInfo(LogTag + " Auto-Start beim Streamer.bot-Start aktiviert — starte Herzfrequenz-Monitor...");
+                ThreadPool.QueueUserWorkItem(delegate
+                {
+                    try { StartMonitor(); }
+                    catch (Exception ex) { CPH.LogError(LogTag + " Auto-Start Fehler: " + SanitizeLogText(ex.Message)); }
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            CPH.LogError(LogTag + " Fehler in Init: " + SanitizeLogText(ex.Message));
+        }
+    }
+
+    private void ResetHeartRateGlobalState(PluginSettings settings, bool broadcastOffline)
+    {
+        try
+        {
+            if (settings == null) settings = PluginSettings.CreateDefaults();
+            string varBpm = string.IsNullOrWhiteSpace(settings.VarBpmName) ? VarDefaultBpm : settings.VarBpmName;
+            string varConn = string.IsNullOrWhiteSpace(settings.VarConnectedName) ? VarDefaultConnected : settings.VarConnectedName;
+            string varZone = string.IsNullOrWhiteSpace(settings.VarZoneName) ? VarDefaultZone : settings.VarZoneName;
+            CPH.SetGlobalVar(varBpm, 0, true);
+            CPH.SetGlobalVar(varConn, false, true);
+            CPH.SetGlobalVar(varZone, "normal", true);
+
+            HeartRateBridgeService bridge;
+            lock (StateLock) { bridge = SharedBridge; }
+            if (bridge != null) bridge.ClearStates();
+
+            if (broadcastOffline && settings.EnableWebSocketBroadcast)
+            {
+                string wsEvent = string.IsNullOrWhiteSpace(settings.WebSocketEventName) ? "heartrate:update" : settings.WebSocketEventName;
+                string isoTs = GetUtcNow().ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
+                string offlineJson = JsonConvert.SerializeObject(new
+                {
+                    @event = wsEvent,
+                    data = new
+                    {
+                        bpm = 0,
+                        zone = "normal",
+                        connected = false,
+                        timestamp = isoTs,
+                        sensorId = 0,
+                        sensorName = "Haupt-Sensor",
+                        sensorSlug = "primary",
+                        isPrimary = true
+                    }
+                });
+                CPH.WebsocketBroadcastJson(offlineJson);
+            }
+        }
+        catch { }
+    }
+
     public bool Execute()
     {
         return StartMonitor();
@@ -2741,6 +2832,7 @@ internal static class Program
                 toDispose.Dispose();
             if (bleToDispose != null)
                 bleToDispose.Dispose();
+            ResetHeartRateGlobalState(LoadSettings(), true);
             CPH.LogInfo(LogTag + " Herzfrequenz-Monitor gestoppt.");
             return true;
         }
@@ -3814,6 +3906,7 @@ internal static class Program
         var txtUsbIndex = (TextBox)win.FindName("TxtUsbIndex");
         var txtMinInterval = (TextBox)win.FindName("TxtMinInterval");
         var txtWsEvent = (TextBox)win.FindName("TxtWsEvent");
+        var chkAutoStartOnLaunch = (CheckBox)win.FindName("ChkAutoStartOnLaunch");
         var chkAutoReconnect = (CheckBox)win.FindName("ChkAutoReconnect");
         var chkWsBroadcast = (CheckBox)win.FindName("ChkWsBroadcast");
         var pwdAntKey = (PasswordBox)win.FindName("PwdAntKey");
@@ -4074,17 +4167,49 @@ internal static class Program
             if (txtUpdBannerStatus != null) { txtUpdBannerStatus.Text = statusText; txtUpdBannerStatus.Foreground = new SolidColorBrush(fgSt); }
         };
 
+        string lastSensorListSignature = null;
         Action refreshSensorList = delegate
         {
             if (listSensors == null) return;
-            listSensors.Items.Clear();
+            HeartRateBridgeService bridge;
+            lock (StateLock) { bridge = SharedBridge; }
+
+            var entries = new List<Tuple<string, bool>>();
+            var sigBuilder = new StringBuilder();
             for (int i = 0; i < working.SavedSensors.Count; i++)
             {
                 SensorProfile p = working.SavedSensors[i];
                 string badge = p.IsPrimary ? " [PRIMARY]" : "";
                 string idStr = p.DeviceNumber == 0 ? "Wildcard" : ("ID: " + p.DeviceNumber);
-                listSensors.Items.Add((i + 1) + ". " + p.Name + " (" + idStr + ")" + badge);
+                SensorRuntimeState st = bridge != null ? bridge.GetSensorState(p.Slug) : null;
+                bool isConn = st != null && st.Connected;
+                string statusIcon = isConn ? "🟢 " : "⚪ ";
+                string statusTag = isConn
+                    ? (st.Bpm > 0 ? (" [VERBUNDEN • " + st.Bpm + " BPM]") : " [VERBUNDEN]")
+                    : " [OFFLINE]";
+                string line = statusIcon + (i + 1) + ". " + p.Name + " (" + idStr + ")" + badge + statusTag;
+                entries.Add(Tuple.Create(line, isConn));
+                sigBuilder.Append(line).Append('|');
             }
+
+            string newSig = sigBuilder.ToString();
+            if (string.Equals(newSig, lastSensorListSignature, StringComparison.Ordinal)) return;
+            lastSensorListSignature = newSig;
+
+            int prevSel = listSensors.SelectedIndex;
+            listSensors.Items.Clear();
+            var greenBrush = new SolidColorBrush(Color.FromRgb(74, 222, 128));
+            var mutedBrush = new SolidColorBrush(Color.FromRgb(148, 163, 184));
+            for (int i = 0; i < entries.Count; i++)
+            {
+                listSensors.Items.Add(new ListBoxItem
+                {
+                    Content = entries[i].Item1,
+                    Foreground = entries[i].Item2 ? greenBrush : mutedBrush
+                });
+            }
+            if (prevSel >= 0 && prevSel < listSensors.Items.Count)
+                listSensors.SelectedIndex = prevSel;
         };
 
         Action refreshVarsList = delegate
@@ -4161,6 +4286,7 @@ internal static class Program
             if (txtUsbIndex != null) txtUsbIndex.Text = working.UsbDeviceNumber.ToString(CultureInfo.InvariantCulture);
             if (txtMinInterval != null) txtMinInterval.Text = working.MinUpdateIntervalMs.ToString(CultureInfo.InvariantCulture);
             if (txtWsEvent != null) txtWsEvent.Text = working.WebSocketEventName;
+            if (chkAutoStartOnLaunch != null) chkAutoStartOnLaunch.IsChecked = working.AutoStartOnLaunch;
             if (chkAutoReconnect != null) chkAutoReconnect.IsChecked = working.AutoReconnect;
             if (chkWsBroadcast != null) chkWsBroadcast.IsChecked = working.EnableWebSocketBroadcast;
             if (txtZoneNormal != null) txtZoneNormal.Text = working.ZoneNormalMin.ToString(CultureInfo.InvariantCulture);
@@ -4236,6 +4362,7 @@ internal static class Program
             if (txtUsbIndex != null && byte.TryParse(txtUsbIndex.Text, out byte usbIdx)) working.UsbDeviceNumber = usbIdx;
             if (txtMinInterval != null && int.TryParse(txtMinInterval.Text, out int minMs)) working.MinUpdateIntervalMs = minMs;
             if (txtWsEvent != null) working.WebSocketEventName = txtWsEvent.Text.Trim();
+            if (chkAutoStartOnLaunch != null) working.AutoStartOnLaunch = chkAutoStartOnLaunch.IsChecked == true;
             if (chkAutoReconnect != null) working.AutoReconnect = chkAutoReconnect.IsChecked == true;
             if (chkWsBroadcast != null) working.EnableWebSocketBroadcast = chkWsBroadcast.IsChecked == true;
             if (txtZoneNormal != null && int.TryParse(txtZoneNormal.Text, out int zn)) working.ZoneNormalMin = zn;
@@ -4746,6 +4873,7 @@ internal static class Program
                     string zoneNow = GetGlobalStringRaw(working.VarZoneName);
                     txtLiveStatus.Text = "Monitor: " + running + "\nPrimary BPM: " + (string.IsNullOrEmpty(bpmNow) ? "--" : bpmNow) + " | Zone: " + (string.IsNullOrEmpty(zoneNow) ? "--" : zoneNow);
                 }
+                refreshSensorList();
             }
             catch { }
         };
@@ -5584,6 +5712,7 @@ internal static class Program
                 <TextBox x:Name=""TxtMinInterval"" Style=""{StaticResource DarkTextBox}"" Margin=""0,3,0,8""/>
                 <TextBlock Text=""WebSocket Event-Name:"" Style=""{StaticResource HintStyle}""/>
                 <TextBox x:Name=""TxtWsEvent"" Style=""{StaticResource DarkTextBox}"" Margin=""0,3,0,10""/>
+                <CheckBox x:Name=""ChkAutoStartOnLaunch"" Content=""Beim Start von Streamer.bot automatisch verbinden"" Style=""{StaticResource DarkCheckBox}"" Margin=""0,4,0,6""/>
                 <CheckBox x:Name=""ChkAutoReconnect"" Content=""Auto-Reconnect bei Verbindungsverlust"" Style=""{StaticResource DarkCheckBox}"" Margin=""0,4,0,6""/>
                 <CheckBox x:Name=""ChkWsBroadcast"" Content=""WebSocket-Broadcast aktivieren"" Style=""{StaticResource DarkCheckBox}"" Margin=""0,4,0,12""/>
                 <TextBlock Text=""ANT+ Network Key (Hex, lokal DPAPI-verschlüsselt):"" Style=""{StaticResource HintStyle}""/>
