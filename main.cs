@@ -404,7 +404,7 @@ public class CPHInline
         keyBytes = null;
         if (string.IsNullOrWhiteSpace(hex))
             return false;
-        string cleaned = hex.Trim().Replace("-", "").Replace(":", "").Replace(",", "").Replace(" ", "").Replace("0x", "").Replace("0X", "");
+        string cleaned = hex.Trim().Replace("-", "").Replace(":", "").Replace(",", "").Replace(" ", "").Replace("\t", "").Replace("\r", "").Replace("\n", "").Replace("\"", "").Replace("'", "").Replace("0x", "").Replace("0X", "");
         if (cleaned.Length != 16)
             return false;
         byte[] result = new byte[8];
@@ -2237,119 +2237,119 @@ internal static class Program
 
             string path = chosen.Path;
             _deviceId = chosen.DeviceId;
-                IntPtr hDev = CreateFile(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, IntPtr.Zero, OPEN_EXISTING, 0, IntPtr.Zero);
-                if (hDev == IntPtr.Zero || hDev == new IntPtr(-1))
-                {
-                    int err = Marshal.GetLastWin32Error();
-                    StatusText = "BLE-Gerät konnte nicht geöffnet werden (Win32 Fehler " + err + "). Brustgurt aktiv/angelegt?";
-                    _logWarn(StatusText);
-                    return false;
-                }
-                _deviceHandle = hDev;
+            IntPtr hDev = CreateFile(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, IntPtr.Zero, OPEN_EXISTING, 0, IntPtr.Zero);
+            if (hDev == IntPtr.Zero || hDev == new IntPtr(-1))
+            {
+                int err = Marshal.GetLastWin32Error();
+                StatusText = "BLE-Gerät konnte nicht geöffnet werden (Win32 Fehler " + err + "). Brustgurt aktiv/angelegt?";
+                _logWarn(StatusText);
+                return false;
+            }
+            _deviceHandle = hDev;
 
-                ushort svcCount = 0;
-                BluetoothGATTGetServices(_deviceHandle, 0, null, out svcCount, BLUETOOTH_GATT_FLAG_NONE);
-                if (svcCount == 0)
-                {
-                    StopInternal();
-                    StatusText = "Keine BLE GATT-Services gefunden (Sensor evtl. im Standby).";
-                    _logWarn(StatusText);
-                    return false;
-                }
-                var services = new BTH_LE_GATT_SERVICE[svcCount];
-                int hr = BluetoothGATTGetServices(_deviceHandle, svcCount, services, out svcCount, BLUETOOTH_GATT_FLAG_NONE);
-                if (hr != 0)
-                {
-                    StopInternal();
-                    StatusText = "BluetoothGATTGetServices fehlgeschlagen (0x" + hr.ToString("X8", CultureInfo.InvariantCulture) + ").";
-                    _logWarn(StatusText);
-                    return false;
-                }
+            ushort svcCount = 0;
+            BluetoothGATTGetServices(_deviceHandle, 0, null, out svcCount, BLUETOOTH_GATT_FLAG_NONE);
+            if (svcCount == 0)
+            {
+                StopInternal();
+                StatusText = "Keine BLE GATT-Services gefunden (Sensor evtl. im Standby).";
+                _logWarn(StatusText);
+                return false;
+            }
+            var services = new BTH_LE_GATT_SERVICE[svcCount];
+            int hr = BluetoothGATTGetServices(_deviceHandle, svcCount, services, out svcCount, BLUETOOTH_GATT_FLAG_NONE);
+            if (hr != 0)
+            {
+                StopInternal();
+                StatusText = "BluetoothGATTGetServices fehlgeschlagen (0x" + hr.ToString("X8", CultureInfo.InvariantCulture) + ").";
+                _logWarn(StatusText);
+                return false;
+            }
 
-                BTH_LE_GATT_SERVICE hrService = services[0];
-                for (int i = 0; i < svcCount; i++)
-                {
-                    if (GetShortUuid(services[i].ServiceUuid) == 0x180D) { hrService = services[i]; break; }
-                }
+            BTH_LE_GATT_SERVICE hrService = services[0];
+            for (int i = 0; i < svcCount; i++)
+            {
+                if (GetShortUuid(services[i].ServiceUuid) == 0x180D) { hrService = services[i]; break; }
+            }
 
-                ushort charCount = 0;
-                BluetoothGATTGetCharacteristics(_deviceHandle, ref hrService, 0, null, out charCount, BLUETOOTH_GATT_FLAG_NONE);
-                if (charCount == 0)
-                {
-                    StopInternal();
-                    StatusText = "Keine BLE Heart-Rate Characteristics (0x2A37) gefunden.";
-                    _logWarn(StatusText);
-                    return false;
-                }
-                var chars = new BTH_LE_GATT_CHARACTERISTIC[charCount];
-                hr = BluetoothGATTGetCharacteristics(_deviceHandle, ref hrService, charCount, chars, out charCount, BLUETOOTH_GATT_FLAG_NONE);
-                if (hr != 0)
-                {
-                    StopInternal();
-                    StatusText = "BluetoothGATTGetCharacteristics fehlgeschlagen (0x" + hr.ToString("X8", CultureInfo.InvariantCulture) + ").";
-                    _logWarn(StatusText);
-                    return false;
-                }
+            ushort charCount = 0;
+            BluetoothGATTGetCharacteristics(_deviceHandle, ref hrService, 0, null, out charCount, BLUETOOTH_GATT_FLAG_NONE);
+            if (charCount == 0)
+            {
+                StopInternal();
+                StatusText = "Keine BLE Heart-Rate Characteristics (0x2A37) gefunden.";
+                _logWarn(StatusText);
+                return false;
+            }
+            var chars = new BTH_LE_GATT_CHARACTERISTIC[charCount];
+            hr = BluetoothGATTGetCharacteristics(_deviceHandle, ref hrService, charCount, chars, out charCount, BLUETOOTH_GATT_FLAG_NONE);
+            if (hr != 0)
+            {
+                StopInternal();
+                StatusText = "BluetoothGATTGetCharacteristics fehlgeschlagen (0x" + hr.ToString("X8", CultureInfo.InvariantCulture) + ").";
+                _logWarn(StatusText);
+                return false;
+            }
 
-                int hrCharIdx = -1;
-                for (int i = 0; i < charCount; i++)
-                {
-                    if (GetShortUuid(chars[i].CharacteristicUuid) == UuidHeartRateMeasurement) { hrCharIdx = i; break; }
-                }
-                if (hrCharIdx < 0)
-                {
-                    StopInternal();
-                    StatusText = "Heart Rate Measurement Characteristic (0x2A37) nicht gefunden.";
-                    _logWarn(StatusText);
-                    return false;
-                }
+            int hrCharIdx = -1;
+            for (int i = 0; i < charCount; i++)
+            {
+                if (GetShortUuid(chars[i].CharacteristicUuid) == UuidHeartRateMeasurement) { hrCharIdx = i; break; }
+            }
+            if (hrCharIdx < 0)
+            {
+                StopInternal();
+                StatusText = "Heart Rate Measurement Characteristic (0x2A37) nicht gefunden.";
+                _logWarn(StatusText);
+                return false;
+            }
 
-                BTH_LE_GATT_CHARACTERISTIC hrChar = chars[hrCharIdx];
-                ushort descCount = 0;
-                BluetoothGATTGetDescriptors(_deviceHandle, ref hrChar, 0, null, out descCount, BLUETOOTH_GATT_FLAG_NONE);
-                if (descCount > 0)
+            BTH_LE_GATT_CHARACTERISTIC hrChar = chars[hrCharIdx];
+            ushort descCount = 0;
+            BluetoothGATTGetDescriptors(_deviceHandle, ref hrChar, 0, null, out descCount, BLUETOOTH_GATT_FLAG_NONE);
+            if (descCount > 0)
+            {
+                var descs = new BTH_LE_GATT_DESCRIPTOR[descCount];
+                if (BluetoothGATTGetDescriptors(_deviceHandle, ref hrChar, descCount, descs, out descCount, BLUETOOTH_GATT_FLAG_NONE) == 0)
                 {
-                    var descs = new BTH_LE_GATT_DESCRIPTOR[descCount];
-                    if (BluetoothGATTGetDescriptors(_deviceHandle, ref hrChar, descCount, descs, out descCount, BLUETOOTH_GATT_FLAG_NONE) == 0)
+                    for (int i = 0; i < descCount; i++)
                     {
-                        for (int i = 0; i < descCount; i++)
+                        if (GetShortUuid(descs[i].DescriptorUuid) == UuidCccd)
                         {
-                            if (GetShortUuid(descs[i].DescriptorUuid) == UuidCccd)
+                            var cccd = new BTH_LE_GATT_DESCRIPTOR_VALUE_CCCD
                             {
-                                var cccd = new BTH_LE_GATT_DESCRIPTOR_VALUE_CCCD
-                                {
-                                    DescriptorType = 2,
-                                    DescriptorUuid = descs[i].DescriptorUuid,
-                                    IsSubscribeToNotification = true,
-                                    IsSubscribeToIndication = false,
-                                    DataSize = 0
-                                };
-                                BluetoothGATTSetDescriptorValue(_deviceHandle, ref descs[i], ref cccd, BLUETOOTH_GATT_FLAG_NONE);
-                                break;
-                            }
+                                DescriptorType = 2,
+                                DescriptorUuid = descs[i].DescriptorUuid,
+                                IsSubscribeToNotification = true,
+                                IsSubscribeToIndication = false,
+                                DataSize = 0
+                            };
+                            BluetoothGATTSetDescriptorValue(_deviceHandle, ref descs[i], ref cccd, BLUETOOTH_GATT_FLAG_NONE);
+                            break;
                         }
                     }
                 }
+            }
 
-                _pinnedCallback = OnGattValueChanged;
-                var reg = new BLUETOOTH_GATT_VALUE_CHANGED_EVENT_REGISTRATION
-                {
-                    NumCharacteristics = 1,
-                    Characteristic = hrChar
-                };
-                hr = BluetoothGATTRegisterEvent(_deviceHandle, CharacteristicValueChangedEvent, ref reg, _pinnedCallback, IntPtr.Zero, out _eventHandle, BLUETOOTH_GATT_FLAG_NONE);
-                if (hr != 0)
-                {
-                    StopInternal();
-                    StatusText = "BLE Notification-Registrierung fehlgeschlagen (0x" + hr.ToString("X8", CultureInfo.InvariantCulture) + ").";
-                    _logWarn(StatusText);
-                    return false;
-                }
+            _pinnedCallback = OnGattValueChanged;
+            var reg = new BLUETOOTH_GATT_VALUE_CHANGED_EVENT_REGISTRATION
+            {
+                NumCharacteristics = 1,
+                Characteristic = hrChar
+            };
+            hr = BluetoothGATTRegisterEvent(_deviceHandle, CharacteristicValueChangedEvent, ref reg, _pinnedCallback, IntPtr.Zero, out _eventHandle, BLUETOOTH_GATT_FLAG_NONE);
+            if (hr != 0)
+            {
+                StopInternal();
+                StatusText = "BLE Notification-Registrierung fehlgeschlagen (0x" + hr.ToString("X8", CultureInfo.InvariantCulture) + ").";
+                _logWarn(StatusText);
+                return false;
+            }
 
-                _isRunning = true;
-                StatusText = "Aktiv (Bluetooth LE • ID " + _deviceId + ")";
-                _logInfo("Bluetooth LE Herzfrequenz-Monitor gestartet (ID " + _deviceId + ").");
-                return true;
+            _isRunning = true;
+            StatusText = "Aktiv (Bluetooth LE • ID " + _deviceId + ")";
+            _logInfo("Bluetooth LE Herzfrequenz-Monitor gestartet (ID " + _deviceId + ").");
+            return true;
         }
 
         private void OnGattValueChanged(int eventType, IntPtr eventOutParameter, IntPtr context)
@@ -2429,6 +2429,34 @@ internal static class Program
             lock (_lock)
             {
                 _host = host;
+            }
+        }
+
+        public SensorRuntimeState GetSensorState(string slug)
+        {
+            if (string.IsNullOrWhiteSpace(slug)) return null;
+            lock (_lock)
+            {
+                SensorRuntimeState st;
+                if (_lastStates.TryGetValue(slug.Trim(), out st) && st != null)
+                {
+                    return new SensorRuntimeState
+                    {
+                        LastBpm = st.LastBpm,
+                        Connected = st.Connected,
+                        LastZone = st.LastZone,
+                        LastPublishedUtc = st.LastPublishedUtc
+                    };
+                }
+                return null;
+            }
+        }
+
+        public void ClearStates()
+        {
+            lock (_lock)
+            {
+                _lastStates.Clear();
             }
         }
 
@@ -2624,6 +2652,69 @@ internal static class Program
     // =========================================================================
     // 4. STREAMER.BOT ENTRY POINTS & LIFECYCLE
     // =========================================================================
+    public void Init()
+    {
+        try
+        {
+            PluginSettings settings = LoadSettings();
+            ResetHeartRateGlobalState(settings, false);
+            if (settings != null && settings.AutoStartOnLaunch)
+            {
+                CPH.LogInfo(LogTag + " Auto-Start beim Streamer.bot-Start aktiviert — starte Herzfrequenz-Monitor...");
+                ThreadPool.QueueUserWorkItem(delegate
+                {
+                    try { StartMonitor(); }
+                    catch (Exception ex) { CPH.LogError(LogTag + " Auto-Start Fehler: " + SanitizeLogText(ex.Message)); }
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            CPH.LogError(LogTag + " Fehler in Init: " + SanitizeLogText(ex.Message));
+        }
+    }
+
+    private void ResetHeartRateGlobalState(PluginSettings settings, bool broadcastOffline)
+    {
+        try
+        {
+            if (settings == null) settings = PluginSettings.CreateDefaults();
+            string varBpm = string.IsNullOrWhiteSpace(settings.VarBpmName) ? VarDefaultBpm : settings.VarBpmName;
+            string varConn = string.IsNullOrWhiteSpace(settings.VarConnectedName) ? VarDefaultConnected : settings.VarConnectedName;
+            string varZone = string.IsNullOrWhiteSpace(settings.VarZoneName) ? VarDefaultZone : settings.VarZoneName;
+            CPH.SetGlobalVar(varBpm, 0, true);
+            CPH.SetGlobalVar(varConn, false, true);
+            CPH.SetGlobalVar(varZone, "normal", true);
+
+            HeartRateBridgeService bridge;
+            lock (StateLock) { bridge = SharedBridge; }
+            if (bridge != null) bridge.ClearStates();
+
+            if (broadcastOffline && settings.EnableWebSocketBroadcast)
+            {
+                string wsEvent = string.IsNullOrWhiteSpace(settings.WebSocketEventName) ? "heartrate:update" : settings.WebSocketEventName;
+                string isoTs = GetUtcNow().ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
+                string offlineJson = JsonConvert.SerializeObject(new
+                {
+                    @event = wsEvent,
+                    data = new
+                    {
+                        bpm = 0,
+                        zone = "normal",
+                        connected = false,
+                        timestamp = isoTs,
+                        sensorId = 0,
+                        sensorName = "Haupt-Sensor",
+                        sensorSlug = "primary",
+                        isPrimary = true
+                    }
+                });
+                CPH.WebsocketBroadcastJson(offlineJson);
+            }
+        }
+        catch { }
+    }
+
     public bool Execute()
     {
         return StartMonitor();
@@ -2741,6 +2832,7 @@ internal static class Program
                 toDispose.Dispose();
             if (bleToDispose != null)
                 bleToDispose.Dispose();
+            ResetHeartRateGlobalState(LoadSettings(), true);
             CPH.LogInfo(LogTag + " Herzfrequenz-Monitor gestoppt.");
             return true;
         }
@@ -3751,7 +3843,7 @@ internal static class Program
 
         lock (GuiLock) { ActiveGuiWindow = win; }
 
-        Func<byte, byte, byte, SolidColorBrush> brush = delegate(byte r, byte g, byte b)
+        Func<byte, byte, byte, SolidColorBrush> brush = delegate (byte r, byte g, byte b)
         {
             return new SolidColorBrush(Color.FromRgb(r, g, b));
         };
@@ -3814,6 +3906,7 @@ internal static class Program
         var txtUsbIndex = (TextBox)win.FindName("TxtUsbIndex");
         var txtMinInterval = (TextBox)win.FindName("TxtMinInterval");
         var txtWsEvent = (TextBox)win.FindName("TxtWsEvent");
+        var chkAutoStartOnLaunch = (CheckBox)win.FindName("ChkAutoStartOnLaunch");
         var chkAutoReconnect = (CheckBox)win.FindName("ChkAutoReconnect");
         var chkWsBroadcast = (CheckBox)win.FindName("ChkWsBroadcast");
         var pwdAntKey = (PasswordBox)win.FindName("PwdAntKey");
@@ -4029,7 +4122,7 @@ internal static class Program
             refreshSelectedMsgEditor();
         };
 
-        Action<string> applyChanVisuals = delegate(string ch)
+        Action<string> applyChanVisuals = delegate (string ch)
         {
             bool isDev = string.Equals(ch, "dev", StringComparison.OrdinalIgnoreCase);
             if (txtVerBadge != null) txtVerBadge.Text = "v" + ScriptVersion;
@@ -4048,7 +4141,7 @@ internal static class Program
             win.Title = "Heart Rate Settings — v" + ScriptVersion + " (" + (isDev ? "DEV" : "STABLE") + ")";
         };
 
-        Action<string, string, string, string> styleUpdateBanner = delegate(string state, string verText, string remoteText, string statusText)
+        Action<string, string, string, string> styleUpdateBanner = delegate (string state, string verText, string remoteText, string statusText)
         {
             if (bdUpdBanner == null) return;
             Color bg, brd, fgVer, fgRem, fgSt;
@@ -4074,17 +4167,49 @@ internal static class Program
             if (txtUpdBannerStatus != null) { txtUpdBannerStatus.Text = statusText; txtUpdBannerStatus.Foreground = new SolidColorBrush(fgSt); }
         };
 
+        string lastSensorListSignature = null;
         Action refreshSensorList = delegate
         {
             if (listSensors == null) return;
-            listSensors.Items.Clear();
+            HeartRateBridgeService bridge;
+            lock (StateLock) { bridge = SharedBridge; }
+
+            var entries = new List<Tuple<string, bool>>();
+            var sigBuilder = new StringBuilder();
             for (int i = 0; i < working.SavedSensors.Count; i++)
             {
                 SensorProfile p = working.SavedSensors[i];
                 string badge = p.IsPrimary ? " [PRIMARY]" : "";
                 string idStr = p.DeviceNumber == 0 ? "Wildcard" : ("ID: " + p.DeviceNumber);
-                listSensors.Items.Add((i + 1) + ". " + p.Name + " (" + idStr + ")" + badge);
+                SensorRuntimeState st = bridge != null ? bridge.GetSensorState(p.Slug) : null;
+                bool isConn = st != null && st.Connected;
+                string statusIcon = isConn ? "🟢 " : "⚪ ";
+                string statusTag = isConn
+                    ? (st.LastBpm > 0 ? (" [VERBUNDEN • " + st.LastBpm + " BPM]") : " [VERBUNDEN]")
+                    : " [OFFLINE]";
+                string line = statusIcon + (i + 1) + ". " + p.Name + " (" + idStr + ")" + badge + statusTag;
+                entries.Add(Tuple.Create(line, isConn));
+                sigBuilder.Append(line).Append('|');
             }
+
+            string newSig = sigBuilder.ToString();
+            if (string.Equals(newSig, lastSensorListSignature, StringComparison.Ordinal)) return;
+            lastSensorListSignature = newSig;
+
+            int prevSel = listSensors.SelectedIndex;
+            listSensors.Items.Clear();
+            var greenBrush = new SolidColorBrush(Color.FromRgb(74, 222, 128));
+            var mutedBrush = new SolidColorBrush(Color.FromRgb(148, 163, 184));
+            for (int i = 0; i < entries.Count; i++)
+            {
+                listSensors.Items.Add(new ListBoxItem
+                {
+                    Content = entries[i].Item1,
+                    Foreground = entries[i].Item2 ? greenBrush : mutedBrush
+                });
+            }
+            if (prevSel >= 0 && prevSel < listSensors.Items.Count)
+                listSensors.SelectedIndex = prevSel;
         };
 
         Action refreshVarsList = delegate
@@ -4103,7 +4228,7 @@ internal static class Program
             txtTokenStatus.Text = hasTok ? "Status: ✅ Token konfiguriert (DPAPI / Env)" : "Status: Kein Token gesetzt (nur für private Repos nötig)";
         };
 
-        Action<string> loadChangelogAsync = delegate(string mode)
+        Action<string> loadChangelogAsync = delegate (string mode)
         {
             activeChangelogMode = mode;
             if (txtChangelogMeta != null) txtChangelogMeta.Text = "Lade " + (mode == "stable" ? "Releases" : "Dev-Commits") + " von GitHub...";
@@ -4161,6 +4286,7 @@ internal static class Program
             if (txtUsbIndex != null) txtUsbIndex.Text = working.UsbDeviceNumber.ToString(CultureInfo.InvariantCulture);
             if (txtMinInterval != null) txtMinInterval.Text = working.MinUpdateIntervalMs.ToString(CultureInfo.InvariantCulture);
             if (txtWsEvent != null) txtWsEvent.Text = working.WebSocketEventName;
+            if (chkAutoStartOnLaunch != null) chkAutoStartOnLaunch.IsChecked = working.AutoStartOnLaunch;
             if (chkAutoReconnect != null) chkAutoReconnect.IsChecked = working.AutoReconnect;
             if (chkWsBroadcast != null) chkWsBroadcast.IsChecked = working.EnableWebSocketBroadcast;
             if (txtZoneNormal != null) txtZoneNormal.Text = working.ZoneNormalMin.ToString(CultureInfo.InvariantCulture);
@@ -4236,6 +4362,7 @@ internal static class Program
             if (txtUsbIndex != null && byte.TryParse(txtUsbIndex.Text, out byte usbIdx)) working.UsbDeviceNumber = usbIdx;
             if (txtMinInterval != null && int.TryParse(txtMinInterval.Text, out int minMs)) working.MinUpdateIntervalMs = minMs;
             if (txtWsEvent != null) working.WebSocketEventName = txtWsEvent.Text.Trim();
+            if (chkAutoStartOnLaunch != null) working.AutoStartOnLaunch = chkAutoStartOnLaunch.IsChecked == true;
             if (chkAutoReconnect != null) working.AutoReconnect = chkAutoReconnect.IsChecked == true;
             if (chkWsBroadcast != null) working.EnableWebSocketBroadcast = chkWsBroadcast.IsChecked == true;
             if (txtZoneNormal != null && int.TryParse(txtZoneNormal.Text, out int zn)) working.ZoneNormalMin = zn;
@@ -4260,7 +4387,7 @@ internal static class Program
         };
 
         // Exact Zelda Top-Nav & Sub-Nav Active Highlighting
-        Action<int> selectMainTab = delegate(int idx)
+        Action<int> selectMainTab = delegate (int idx)
         {
             for (int i = 0; i < tabPanels.Length; i++)
             {
@@ -4277,7 +4404,7 @@ internal static class Program
             if (idx == 4) loadChangelogAsync(activeChangelogMode);
         };
 
-        Action<int> selectSubTab = delegate(int idx)
+        Action<int> selectSubTab = delegate (int idx)
         {
             for (int i = 0; i < tab1SubPanels.Length; i++)
             {
@@ -4304,7 +4431,7 @@ internal static class Program
         }
 
         // Sensor Management Buttons
-        Action<int> openEditSensorDialog = delegate(int idx)
+        Action<int> openEditSensorDialog = delegate (int idx)
         {
             if (idx < 0 || idx >= working.SavedSensors.Count) return;
             SensorProfile profile = working.SavedSensors[idx];
@@ -4472,7 +4599,7 @@ internal static class Program
                     }
                 }
             }
-            ShowScanSensorsDialog(win, working, isBleMode, delegate(SensorProfile imported)
+            ShowScanSensorsDialog(win, working, isBleMode, delegate (SensorProfile imported)
             {
                 working.SavedSensors.Add(imported);
                 SaveSettings(working);
@@ -4606,7 +4733,7 @@ internal static class Program
         };
 
         // Async Update Check
-        Action<string> runAsyncCheck = delegate(string chan)
+        Action<string> runAsyncCheck = delegate (string chan)
         {
             applyChanVisuals(chan);
             int seq = Interlocked.Increment(ref checkSeq);
@@ -4636,7 +4763,7 @@ internal static class Program
         if (rbChanDev != null) rbChanDev.Checked += delegate { working.UpdateChannel = "dev"; runAsyncCheck("dev"); };
         if (rbChanStable != null) rbChanStable.Checked += delegate { working.UpdateChannel = "stable"; runAsyncCheck("stable"); };
 
-        Action<string, bool> runAsyncDownload = delegate(string chan, bool allowDowngrade)
+        Action<string, bool> runAsyncDownload = delegate (string chan, bool allowDowngrade)
         {
             ThreadPool.QueueUserWorkItem(delegate
             {
@@ -4746,6 +4873,7 @@ internal static class Program
                     string zoneNow = GetGlobalStringRaw(working.VarZoneName);
                     txtLiveStatus.Text = "Monitor: " + running + "\nPrimary BPM: " + (string.IsNullOrEmpty(bpmNow) ? "--" : bpmNow) + " | Zone: " + (string.IsNullOrEmpty(zoneNow) ? "--" : zoneNow);
                 }
+                refreshSensorList();
             }
             catch { }
         };
@@ -4952,7 +5080,7 @@ internal static class Program
         var currentItems = new List<ScanDiscoveredSensor>();
         ushort lastSelectedId = 0;
 
-        Func<ushort, bool> isAlreadySaved = delegate(ushort devId)
+        Func<ushort, bool> isAlreadySaved = delegate (ushort devId)
         {
             for (int i = 0; i < working.SavedSensors.Count; i++)
                 if (working.SavedSensors[i].DeviceNumber == devId) return true;
@@ -5525,9 +5653,9 @@ internal static class Program
           <TextBlock x:Name=""TxtFooterStatus"" Text=""Bereit  •  .\plugins\sbot_heartrate\data\settings.json"" Foreground=""#9A9AB0"" FontSize=""12""/>
         </StackPanel>
         <StackPanel DockPanel.Dock=""Right"" Orientation=""Horizontal"">
-          <Button x:Name=""BtnDefaults"" Content=""Standardwerte"" Style=""{StaticResource DarkButton}"" Margin=""0,0,8,0""/>
-          <Button x:Name=""BtnCancel"" Content=""Abbrechen"" Style=""{StaticResource DarkButton}"" Margin=""0,0,8,0""/>
-          <Button x:Name=""BtnSave"" Content=""💾 Speichern"" Style=""{StaticResource PrimaryButton}""/>
+          <Button x:Name=""BtnDefaults"" Content=""↺ Standardwerte"" Style=""{StaticResource DarkButton}"" Margin=""0,0,8,0"" MinWidth=""125""/>
+          <Button x:Name=""BtnSave"" Content=""💾 Speichern"" Style=""{StaticResource PrimaryButton}"" Margin=""0,0,8,0"" MinWidth=""125""/>
+          <Button x:Name=""BtnCancel"" Content=""Schließen"" Style=""{StaticResource DarkButton}""/>
         </StackPanel>
       </DockPanel>
     </Border>
@@ -5584,6 +5712,7 @@ internal static class Program
                 <TextBox x:Name=""TxtMinInterval"" Style=""{StaticResource DarkTextBox}"" Margin=""0,3,0,8""/>
                 <TextBlock Text=""WebSocket Event-Name:"" Style=""{StaticResource HintStyle}""/>
                 <TextBox x:Name=""TxtWsEvent"" Style=""{StaticResource DarkTextBox}"" Margin=""0,3,0,10""/>
+                <CheckBox x:Name=""ChkAutoStartOnLaunch"" Content=""Beim Start von Streamer.bot automatisch verbinden"" Style=""{StaticResource DarkCheckBox}"" Margin=""0,4,0,6""/>
                 <CheckBox x:Name=""ChkAutoReconnect"" Content=""Auto-Reconnect bei Verbindungsverlust"" Style=""{StaticResource DarkCheckBox}"" Margin=""0,4,0,6""/>
                 <CheckBox x:Name=""ChkWsBroadcast"" Content=""WebSocket-Broadcast aktivieren"" Style=""{StaticResource DarkCheckBox}"" Margin=""0,4,0,12""/>
                 <TextBlock Text=""ANT+ Network Key (Hex, lokal DPAPI-verschlüsselt):"" Style=""{StaticResource HintStyle}""/>

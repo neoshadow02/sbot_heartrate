@@ -113,6 +113,7 @@ namespace System.Windows.Controls
         public event EventHandler SelectionChanged;
         public event EventHandler MouseDoubleClick;
     }
+    public class ListBoxItem : UIElement { public object Content { get; set; } public object Tag { get; set; } public Brush Foreground { get; set; } }
     public class Slider : UIElement { public double Value { get; set; } public event EventHandler ValueChanged; }
     public class Border : UIElement { public Brush Background { get; set; } public Brush BorderBrush { get; set; } }
     public class WrapPanel : UIElement { public List<UIElement> Children { get; } = new List<UIElement>(); }

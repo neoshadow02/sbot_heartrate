@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "repo": "sbot_heartrate",
+  "owner": "neoshadow02",
+  "name": "Heart Rate Monitor",
+  "icon": "❤️",
+  "category": "Hardware & Sensors",
+  "description": "ANT+ Multi-Sensor Herzfrequenz-Plugin für Streamer.bot (bis zu 8 Brustgurte), WPF Settings-GUI, Zonen-/Schwellenwert-Trigger und Live-WebSocket-Broadcast.",
+  "author": "neoshadow02",
+  "license": "Apache-2.0",
+  "version": "1.0.0-dev",
+  "visibility": "public",
+  "minStreamerBotVersion": "1.0.7",
+  "requires": {
+    "plugins": [],
+    "obs": false,
+    "ttsEngine": false,
+    "os": "windows"
+  },
+  "channels": {
+    "stable": "main",
+    "dev": "dev"
+  },
+  "packages": {
+    "import": "import.sb",
+    "update": "update.sb",
+    "sums": "SHA256SUMS"
+  },
+  "openGuiAction": "[Heart Rate] - Settings GUI - Open GUI",
+  "vars": {
+    "scriptVersion": "sbot_heartrate_script_version",
+    "updateChannel": "sbot_heartrate_hrUpdateChannel",
+    "installedDevSha": "sbot_heartrate_installed_dev_sha",
+    "language": "sbot_heartrate_hrLanguage"
+  },
+  "hasOverlay": false,
+  "tags": [
+    "heartrate",
+    "ant+",
+    "sensor",
+    "bpm",
+    "websocket"
+  ],
+  "streamerBotVersionRange": ">=1.0.7 <2.0.0"
+}
