@@ -3709,9 +3709,9 @@ internal static class Program
 
         string kind = fullImport ? "import" : "update";
         string rawUrl = string.Format(CultureInfo.InvariantCulture, GitHubRawFileUrlTemplate, Uri.EscapeDataString(info.RefForRaw), kind + ".sb");
-        string content = HttpGetBounded(rawUrl, "raw.githubusercontent.com", "text/plain", UpdateDownloadTimeoutMs, MaxImportDownloadBytes);
-        if (string.IsNullOrEmpty(content)) { dl.ErrorMessage = "Download fehlgeschlagen."; return dl; }
-        content = content.Trim();
+        string rawContent = HttpGetBounded(rawUrl, "raw.githubusercontent.com", "text/plain", UpdateDownloadTimeoutMs, MaxImportDownloadBytes);
+        if (string.IsNullOrEmpty(rawContent)) { dl.ErrorMessage = "Download fehlgeschlagen."; return dl; }
+        string content = rawContent.Trim();
         if (!ValidateStreamerBotImportPayload(content, out string valErr)) { dl.ErrorMessage = valErr; return dl; }
 
         string fileName = kind + ".sb";
@@ -3719,7 +3719,12 @@ internal static class Program
         {
             string sumsUrl = string.Format(CultureInfo.InvariantCulture, GitHubRawFileUrlTemplate, Uri.EscapeDataString(info.RefForRaw), Sha256SumsFileName);
             string sums = HttpGetBounded(sumsUrl, "raw.githubusercontent.com", "text/plain", UpdateCheckTimeoutMs, MaxSha256SumsBytes);
-            if (!VerifyPayloadSha256(content, fileName, sums, out string shaErr)) { dl.ErrorMessage = shaErr; return dl; }
+            if (!VerifyPayloadSha256(rawContent, fileName, sums, out string shaErr) &&
+                !VerifyPayloadSha256(content, fileName, sums, out shaErr))
+            {
+                dl.ErrorMessage = shaErr;
+                return dl;
+            }
         }
 
         EnsurePluginDirectoryAndReadmeLink();
@@ -6278,6 +6283,12 @@ internal static class Program
 
     private string GetGlobalStringRaw(string key)
     {
+        try
+        {
+            string s = CPH.GetGlobalVar<string>(key, true);
+            if (!string.IsNullOrEmpty(s)) return s;
+        }
+        catch { }
         try
         {
             object val = CPH.GetGlobalVar<object>(key, true);
