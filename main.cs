@@ -6285,6 +6285,12 @@ internal static class Program
     {
         try
         {
+            string s = CPH.GetGlobalVar<string>(key, true);
+            if (!string.IsNullOrEmpty(s)) return s;
+        }
+        catch { }
+        try
+        {
             object val = CPH.GetGlobalVar<object>(key, true);
             return val != null ? val.ToString() : "";
         }
