@@ -31,6 +31,15 @@ public class MockCPHBase
     public MockCPH CPH = new MockCPH();
 }
 
+public class TestableHeartRate : CPHInline
+{
+    public string MockOsCulture = "de-DE";
+    protected override string GetOsCultureName() { return MockOsCulture; }
+    public string TestDetectSystemLanguage() { return DetectSystemLanguage(); }
+    public string TestResolveGuiLanguage(string lang) { return ResolveGuiLanguage(lang); }
+    public string TestUiText(string key, string lang) { return UiText(key, lang); }
+}
+
 public static class Program
 {
     private static void Assert(bool cond, string msg)
@@ -119,6 +128,23 @@ public static class Program
         }
         Assert(CPHInline.MakeUniqueSlug("Co-Streamer", settings.SavedSensors) == "co_streamer", "MakeUniqueSlug sanitizes name");
         Assert(CPHInline.MakeUniqueSlug("Primary", settings.SavedSensors) == "primary_2", "MakeUniqueSlug deduplicates existing slug");
+
+        // 6. OS language auto-detection & custom->en GUI base
+        var i18nSut = new TestableHeartRate();
+        var langCases = new Dictionary<string, string>
+        {
+            ["de-DE"] = "de", ["en-US"] = "en", ["es-ES"] = "es", ["fr-FR"] = "fr",
+            ["pt-BR"] = "pt-br", ["pt-PT"] = "pt-br", ["tr-TR"] = "tr", ["nl-NL"] = "nl",
+            ["pl-PL"] = "pl", ["ja-JP"] = "en"
+        };
+        foreach (var kv in langCases)
+        {
+            i18nSut.MockOsCulture = kv.Key;
+            Assert(i18nSut.TestDetectSystemLanguage() == kv.Value, "OS culture " + kv.Key + " -> " + kv.Value);
+        }
+        Assert(i18nSut.TestResolveGuiLanguage("custom") == "en", "custom GUI base must be en");
+        Assert(i18nSut.TestUiText("btn_save", "custom") == "💾 Save", "custom GUI Save button must be English");
+        Assert(i18nSut.TestUiText("btn_save", "fr") == "💾 Enregistrer", "French GUI Save button must be French");
 
         Console.WriteLine("ALL TESTS PASSED!");
         return 0;
