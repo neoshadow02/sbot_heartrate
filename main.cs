@@ -45,7 +45,7 @@ public class CPHInline
     // -------------------------------------------------------------------------
     // PLUGIN METADATA & CONSTANTS
     // -------------------------------------------------------------------------
-    private const string ScriptVersion = "1.1.0-dev";
+    private const string ScriptVersion = "1.1.1";
     private const string BuiltDevSha = "";
     private const string DefaultUpdateChannel = "dev";
     private const bool RequireSha256Verification = true;
