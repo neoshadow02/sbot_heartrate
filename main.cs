@@ -4498,7 +4498,12 @@ internal static class Program
         {
             if (txtTokenStatus == null) return;
             bool hasTok = !string.IsNullOrEmpty(GetOptionalGitHubToken());
-            txtTokenStatus.Text = UiText(hasTok ? "upd_tok_ok" : "upd_tok_none", currentUiLang);
+            txtTokenStatus.Text = hasTok
+                ? "🔒 Gespeichert in data\\github_token.txt (Windows DPAPI verschlüsselt)"
+                : UiText("upd_tok_none", currentUiLang);
+            txtTokenStatus.Foreground = hasTok
+                ? new SolidColorBrush(Color.FromRgb(74, 222, 128))
+                : new SolidColorBrush(Color.FromRgb(154, 154, 176));
         };
 
         Action<string> loadChangelogAsync = delegate (string mode)
