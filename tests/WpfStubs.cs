@@ -27,7 +27,8 @@ namespace System.Windows
         public static readonly FontWeight SemiBold = new FontWeight();
         public static readonly FontWeight Bold = new FontWeight();
     }
-    public class UIElement
+    public class DependencyObject { }
+    public class UIElement : DependencyObject
     {
         public Visibility Visibility { get; set; }
         public bool IsEnabled { get; set; } = true;
@@ -38,7 +39,16 @@ namespace System.Windows
         public object Cursor { get; set; }
         public bool Focus() { return true; }
     }
-    public class Window : UIElement
+    public class FrameworkElement : UIElement
+    {
+        public object Tag { get; set; }
+        public object ToolTip { get; set; }
+    }
+    public static class LogicalTreeHelper
+    {
+        public static System.Collections.IEnumerable GetChildren(DependencyObject current) { return new object[0]; }
+    }
+    public class Window : FrameworkElement
     {
         public string Title { get; set; }
         public ImageSource Icon { get; set; }
@@ -67,9 +77,12 @@ namespace System.Windows
 namespace System.Windows.Controls
 {
     public enum Orientation { Horizontal, Vertical }
-    public class Button : UIElement
+    public class ContentControl : FrameworkElement
     {
         public object Content { get; set; }
+    }
+    public class Button : ContentControl
+    {
         public Brush Background { get; set; }
         public Brush Foreground { get; set; }
         public Brush BorderBrush { get; set; }
@@ -79,8 +92,8 @@ namespace System.Windows.Controls
         public FontWeight FontWeight { get; set; }
         public event EventHandler Click;
     }
-    public class TextBlock : UIElement { public string Text { get; set; } public Brush Foreground { get; set; } public double FontSize { get; set; } public FontWeight FontWeight { get; set; } public TextWrapping TextWrapping { get; set; } }
-    public class TextBox : UIElement
+    public class TextBlock : FrameworkElement { public string Text { get; set; } public Brush Foreground { get; set; } public double FontSize { get; set; } public FontWeight FontWeight { get; set; } public TextWrapping TextWrapping { get; set; } }
+    public class TextBox : FrameworkElement
     {
         public string Text { get; set; }
         public int CaretIndex { get; set; }
@@ -91,9 +104,9 @@ namespace System.Windows.Controls
         public Thickness Padding { get; set; }
         public event EventHandler TextChanged;
     }
-    public class PasswordBox : UIElement { public string Password { get; set; } }
-    public class CheckBox : UIElement { public object Content { get; set; } public Brush Foreground { get; set; } public bool? IsChecked { get; set; } }
-    public class RadioButton : UIElement { public bool? IsChecked { get; set; } public event EventHandler Checked; }
+    public class PasswordBox : FrameworkElement { public string Password { get; set; } }
+    public class CheckBox : ContentControl { public Brush Foreground { get; set; } public bool? IsChecked { get; set; } }
+    public class RadioButton : ContentControl { public bool? IsChecked { get; set; } public event EventHandler Checked; }
     public class ComboBox : UIElement
     {
         public List<object> Items { get; } = new List<object>();
