@@ -4472,42 +4472,90 @@ internal static class Program
                 string url = mode == "stable" ? GitHubReleasesListUrl : GitHubDevCommitsListUrl;
                 string json = HttpGetBounded(url, "api.github.com", "application/vnd.github+json", UpdateCheckTimeoutMs, MaxReleaseJsonBytes);
                 if (isWindowClosed) return;
-                var lines = new List<string>();
-                if (!string.IsNullOrEmpty(json))
-                {
-                    try
-                    {
-                        JArray arr = JArray.Parse(json);
-                        for (int i = 0; i < arr.Count; i++)
-                        {
-                            if (mode == "stable")
-                            {
-                                string tag = arr[i]["tag_name"] != null ? arr[i]["tag_name"].ToString() : "Release";
-                                string nm = arr[i]["name"] != null ? arr[i]["name"].ToString() : tag;
-                                lines.Add("[RELEASE] " + tag + " — " + nm);
-                            }
-                            else
-                            {
-                                string sha = arr[i]["sha"] != null ? arr[i]["sha"].ToString().Substring(0, 7) : "-------";
-                                string msg = arr[i]["commit"] != null && arr[i]["commit"]["message"] != null ? arr[i]["commit"]["message"].ToString().Split('\n')[0] : "";
-                                lines.Add("[" + sha + "] " + msg);
-                            }
-                        }
-                    }
-                    catch { }
-                }
                 try
                 {
                     win.Dispatcher.Invoke(delegate
                     {
                         if (isWindowClosed) return;
-                        if (listChangelog != null)
+                        if (listChangelog == null) return;
+                        listChangelog.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+                        listChangelog.Items.Clear();
+                        if (string.IsNullOrEmpty(json))
                         {
-                            listChangelog.Items.Clear();
-                            for (int i = 0; i < lines.Count; i++) listChangelog.Items.Add(lines[i]);
+                            if (txtChangelogMeta != null) txtChangelogMeta.Text = UiText("chg_empty", currentUiLang);
+                            return;
                         }
-                        if (txtChangelogMeta != null)
-                            txtChangelogMeta.Text = lines.Count > 0 ? UiTextFmt("chg_loaded", currentUiLang, lines.Count, mode.ToUpperInvariant()) : UiText("chg_empty", currentUiLang);
+                        try
+                        {
+                            JArray arr = JArray.Parse(json);
+                            bool isDev = mode != "stable";
+                            for (int i = 0; i < arr.Count; i++)
+                            {
+                                JObject item = arr[i] as JObject;
+                                if (item == null) continue;
+                                string title = isDev
+                                    ? (item.SelectToken("commit.message")?.ToString() ?? "").Split('\n')[0].Trim()
+                                    : (item["name"]?.ToString() ?? item["tag_name"]?.ToString() ?? "").Trim();
+                                string shaOrTag = isDev
+                                    ? ((item["sha"]?.ToString() ?? "").Length >= 7 ? item["sha"].ToString().Substring(0, 7) : "")
+                                    : (item["tag_name"]?.ToString() ?? "");
+                                string rawDate = isDev
+                                    ? (item.SelectToken("commit.author.date")?.ToString() ?? item.SelectToken("commit.committer.date")?.ToString() ?? "")
+                                    : (item["published_at"]?.ToString() ?? item["created_at"]?.ToString() ?? "");
+                                string dateStr = "";
+                                DateTime dtParsed;
+                                if (!string.IsNullOrEmpty(rawDate) && DateTime.TryParse(rawDate, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out dtParsed))
+                                    dateStr = dtParsed.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture);
+                                string htmlUrl = item["html_url"]?.ToString() ?? GitHubRepoUrl;
+
+                                string badgeText = isDev ? "COMMIT" : "RELEASE";
+                                string lowerT = title.ToLowerInvariant();
+                                if (isDev)
+                                {
+                                    if (lowerT.StartsWith("fix") || lowerT.Contains("bugfix") || lowerT.Contains("hotfix")) badgeText = "FIX";
+                                    else if (lowerT.StartsWith("feat") || lowerT.StartsWith("add ")) badgeText = "FEAT";
+                                    else if (lowerT.StartsWith("chore") || lowerT.StartsWith("refactor") || lowerT.StartsWith("docs")) badgeText = "CHORE";
+                                }
+
+                                SolidColorBrush bBg = new SolidColorBrush(Color.FromRgb(34, 34, 46));
+                                SolidColorBrush bBd = new SolidColorBrush(Color.FromRgb(78, 78, 102));
+                                SolidColorBrush bFg = new SolidColorBrush(Color.FromRgb(210, 210, 228));
+                                if (badgeText == "FIX") { bBg = new SolidColorBrush(Color.FromRgb(20, 50, 34)); bBd = new SolidColorBrush(Color.FromRgb(34, 197, 94)); bFg = new SolidColorBrush(Color.FromRgb(74, 222, 128)); }
+                                else if (badgeText == "FEAT" || badgeText == "RELEASE") { bBg = new SolidColorBrush(Color.FromRgb(46, 34, 72)); bBd = new SolidColorBrush(Color.FromRgb(145, 70, 255)); bFg = new SolidColorBrush(Color.FromRgb(196, 155, 255)); }
+
+                                var card = new Border { Background = new SolidColorBrush(Color.FromRgb(23, 23, 30)), BorderBrush = new SolidColorBrush(Color.FromRgb(50, 50, 66)), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 0, 0, 6) };
+                                var stack = new StackPanel();
+                                var topDock = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 0, 0, 6) };
+
+                                string openUrl = htmlUrl;
+                                var btnOpen = new Button { Content = "↗ GitHub", Style = (Style)win.FindResource("DarkButton"), Padding = new Thickness(10, 3, 10, 3), FontSize = 11.5 };
+                                btnOpen.Click += delegate { try { Process.Start(new ProcessStartInfo(openUrl) { UseShellExecute = true }); } catch { } };
+                                DockPanel.SetDock(btnOpen, Dock.Right);
+                                topDock.Children.Add(btnOpen);
+
+                                var leftMeta = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                                var badge = new Border { Background = bBg, BorderBrush = bBd, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(7, 2, 7, 2), Margin = new Thickness(0, 0, 8, 0) };
+                                badge.Child = new TextBlock { Text = badgeText, Foreground = bFg, FontSize = 10.5, FontWeight = FontWeights.Bold };
+                                leftMeta.Children.Add(badge);
+                                if (!string.IsNullOrEmpty(shaOrTag))
+                                    leftMeta.Children.Add(new TextBlock { Text = shaOrTag, Foreground = new SolidColorBrush(Color.FromRgb(167, 139, 250)), FontFamily = new FontFamily("Consolas"), FontSize = 11.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
+                                if (!string.IsNullOrEmpty(dateStr))
+                                    leftMeta.Children.Add(new TextBlock { Text = dateStr, Foreground = new SolidColorBrush(Color.FromRgb(140, 140, 165)), FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
+                                DockPanel.SetDock(leftMeta, Dock.Left);
+                                topDock.Children.Add(leftMeta);
+
+                                stack.Children.Add(topDock);
+                                stack.Children.Add(new TextBlock { Text = title, Foreground = new SolidColorBrush(Color.FromRgb(240, 240, 248)), FontSize = 12.5, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+                                card.Child = stack;
+                                listChangelog.Items.Add(card);
+                            }
+                            if (txtChangelogMeta != null)
+                                txtChangelogMeta.Text = "Quelle: " + GitHubRepoOwner + "/" + GitHubRepoName + " (Branch: " + (isDev ? "dev" : "main") + ")  •  " + arr.Count + " Einträge  •  Stand: " + DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+                        }
+                        catch
+                        {
+                            if (txtChangelogMeta != null) txtChangelogMeta.Text = UiText("chg_empty", currentUiLang);
+                        }
                     });
                 }
                 catch { }
