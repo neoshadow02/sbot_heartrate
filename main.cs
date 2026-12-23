@@ -4447,13 +4447,51 @@ internal static class Program
                 listSensors.SelectedIndex = prevSel;
         };
 
+        var cmbVarCat = win.FindName("CmbVarCat") as ComboBox;
+        var txtVarSearch = win.FindName("TxtVarSearch") as TextBox;
+        var txtVarSelKey = win.FindName("TxtVarSelKey") as TextBlock;
+        var btnVarReset = win.FindName("BtnVarReset") as Button;
+        var btnVarUnset = win.FindName("BtnVarUnset") as Button;
+        var txtCustomVarKey = win.FindName("TxtCustomVarKey") as TextBox;
+        var txtCustomVarVal = win.FindName("TxtCustomVarVal") as TextBox;
+        var btnCustomVarApply = win.FindName("BtnCustomVarApply") as Button;
+        if (cmbVarCat != null && cmbVarCat.Items.Count == 0)
+        {
+            cmbVarCat.Items.Add("Alle Kategorien");
+            cmbVarCat.Items.Add("Sensor & Live");
+            cmbVarCat.Items.Add("System & Update");
+            cmbVarCat.SelectedIndex = 0;
+        }
+        var varMetaList = new Tuple<string, string, string>[]
+        {
+            Tuple.Create(working.VarBpmName, "Sensor & Live", "0"),
+            Tuple.Create(working.VarConnectedName, "Sensor & Live", "False"),
+            Tuple.Create(working.VarZoneName, "Sensor & Live", "normal"),
+            Tuple.Create(working.VarLastUpdateName, "Sensor & Live", ""),
+            Tuple.Create(VarScriptVersion, "System & Update", ScriptVersion),
+            Tuple.Create(VarUpdateChannel, "System & Update", working.UpdateChannel ?? "stable")
+        };
+        var visibleVarKeys = new List<string>();
+
         Action refreshVarsList = delegate
         {
             if (listPluginVars == null) return;
+            string cat = cmbVarCat != null && cmbVarCat.SelectedItem != null ? cmbVarCat.SelectedItem.ToString() : "Alle Kategorien";
+            string q = txtVarSearch != null ? (txtVarSearch.Text ?? "").Trim() : "";
             listPluginVars.Items.Clear();
-            string[] keys = new string[] { working.VarBpmName, working.VarConnectedName, working.VarZoneName, working.VarLastUpdateName, VarScriptVersion, VarUpdateChannel };
-            for (int i = 0; i < keys.Length; i++)
-                listPluginVars.Items.Add(keys[i] + " = " + GetGlobalStringRaw(keys[i]));
+            visibleVarKeys.Clear();
+            for (int i = 0; i < varMetaList.Length; i++)
+            {
+                string k = varMetaList[i].Item1;
+                string c = varMetaList[i].Item2;
+                if (cat != "Alle Kategorien" && !string.Equals(c, cat, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!string.IsNullOrEmpty(q) && k.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                string val = GetGlobalStringRaw(k);
+                visibleVarKeys.Add(k);
+                listPluginVars.Items.Add("[STR]  " + k + "  =  " + (string.IsNullOrEmpty(val) ? "\"\"" : val));
+            }
+            if (listPluginVars.Items.Count > 0 && listPluginVars.SelectedIndex < 0)
+                listPluginVars.SelectedIndex = 0;
         };
 
         Action refreshTokenStatus = delegate
@@ -5006,13 +5044,54 @@ internal static class Program
         };
 
         // Variables Editor
+        if (cmbVarCat != null) cmbVarCat.SelectionChanged += delegate { refreshVarsList(); };
+        if (txtVarSearch != null) txtVarSearch.TextChanged += delegate { refreshVarsList(); };
+        if (listPluginVars != null) listPluginVars.SelectionChanged += delegate
+        {
+            int si = listPluginVars.SelectedIndex;
+            if (si >= 0 && si < visibleVarKeys.Count)
+            {
+                string k = visibleVarKeys[si];
+                if (txtVarSelKey != null) txtVarSelKey.Text = k;
+                if (txtVarValue != null) txtVarValue.Text = GetGlobalStringRaw(k);
+            }
+        };
         if (btnVarReload != null) btnVarReload.Click += delegate { refreshVarsList(); };
         if (btnVarApply != null) btnVarApply.Click += delegate
         {
-            if (listPluginVars == null || listPluginVars.SelectedItem == null || txtVarValue == null) return;
-            string line = listPluginVars.SelectedItem.ToString();
-            int eq = line.IndexOf(" = ", StringComparison.Ordinal);
-            if (eq > 0) { SetVar(line.Substring(0, eq), txtVarValue.Text); refreshVarsList(); }
+            if (listPluginVars == null || txtVarValue == null) return;
+            int si = listPluginVars.SelectedIndex;
+            if (si >= 0 && si < visibleVarKeys.Count) { SetVar(visibleVarKeys[si], txtVarValue.Text); refreshVarsList(); }
+        };
+        if (btnVarReset != null) btnVarReset.Click += delegate
+        {
+            if (listPluginVars == null) return;
+            int si = listPluginVars.SelectedIndex;
+            if (si >= 0 && si < visibleVarKeys.Count)
+            {
+                string k = visibleVarKeys[si];
+                string defVal = "";
+                for (int i = 0; i < varMetaList.Length; i++) if (varMetaList[i].Item1 == k) { defVal = varMetaList[i].Item3; break; }
+                SetVar(k, defVal);
+                if (txtVarValue != null) txtVarValue.Text = defVal;
+                refreshVarsList();
+            }
+        };
+        if (btnVarUnset != null) btnVarUnset.Click += delegate
+        {
+            if (listPluginVars == null) return;
+            int si = listPluginVars.SelectedIndex;
+            if (si >= 0 && si < visibleVarKeys.Count)
+            {
+                try { CPH.UnsetGlobalVar(visibleVarKeys[si], true); } catch { }
+                refreshVarsList();
+            }
+        };
+        if (btnCustomVarApply != null) btnCustomVarApply.Click += delegate
+        {
+            string ck = txtCustomVarKey != null ? (txtCustomVarKey.Text ?? "").Trim() : "";
+            string cv = txtCustomVarVal != null ? (txtCustomVarVal.Text ?? "") : "";
+            if (!string.IsNullOrEmpty(ck)) { SetVar(ck, cv); refreshVarsList(); }
         };
 
         // Async Update Check
@@ -6068,19 +6147,77 @@ internal static class Program
             <Button x:Name=""BtnSimSend"" Content=""🚀 Test-BPM an Streamer.bot &amp; Overlay senden"" Tag=""i18n:t1_btn_simsend"" Style=""{StaticResource PrimaryButton}"" HorizontalAlignment=""Left""/>
           </StackPanel>
         </Border>
-        <!-- Sub-Tab 1.3: Erweitert (Variablen) -->
-        <Border x:Name=""Tab1SubPanel3"" Grid.Row=""2"" Visibility=""Collapsed"" Style=""{StaticResource CardStyle}"">
-          <StackPanel>
-            <TextBlock Text=""🔧 LIVE GLOBAL-VARIABLEN EDITOR"" Tag=""i18n:var_list_title"" Style=""{StaticResource CardTitleStyle}""/>
-            <Border Height=""1"" Background=""#30303E"" Margin=""0,0,0,10""/>
-            <ListBox x:Name=""ListPluginVars"" Height=""240"" Background=""#17171E"" Foreground=""#F0F0F8"" BorderBrush=""#323242"" Margin=""0,0,0,10""/>
-            <StackPanel Orientation=""Horizontal"">
-              <TextBox x:Name=""TxtVarValue"" Width=""280"" Style=""{StaticResource DarkTextBox}"" Margin=""0,0,8,0""/>
-              <Button x:Name=""BtnVarApply"" Content=""💾 Wert setzen"" Tag=""i18n:var_btn_apply"" Style=""{StaticResource PrimaryButton}"" Margin=""0,0,8,0""/>
-              <Button x:Name=""BtnVarReload"" Content=""🔄 Live laden"" Tag=""i18n:var_btn_reload"" Style=""{StaticResource DarkButton}""/>
-            </StackPanel>
-          </StackPanel>
-        </Border>
+        <!-- Sub-Tab 1.3: Erweitert (Variablen — Standard-Layout) -->
+        <Grid x:Name=""Tab1SubPanel3"" Grid.Row=""2"" Visibility=""Collapsed"">
+          <Grid.RowDefinitions>
+            <RowDefinition Height=""Auto""/>
+            <RowDefinition Height=""12""/>
+            <RowDefinition Height=""*""/>
+          </Grid.RowDefinitions>
+          <Border Grid.Row=""0"" Style=""{StaticResource CardStyle}"" Padding=""14,10"" Margin=""0"">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width=""180""/>
+                <ColumnDefinition Width=""10""/>
+                <ColumnDefinition Width=""*""/>
+                <ColumnDefinition Width=""10""/>
+                <ColumnDefinition Width=""Auto""/>
+              </Grid.ColumnDefinitions>
+              <ComboBox x:Name=""CmbVarCat"" Grid.Column=""0"" Style=""{StaticResource DarkComboBox}"" MinHeight=""32""/>
+              <TextBox x:Name=""TxtVarSearch"" Grid.Column=""2"" Style=""{StaticResource DarkTextBox}""/>
+              <Button x:Name=""BtnVarReload"" Grid.Column=""4"" Content=""🔄 Live laden"" Tag=""i18n:var_btn_reload"" Style=""{StaticResource PrimaryButton}""/>
+            </Grid>
+          </Border>
+          <Grid Grid.Row=""2"">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width=""*""/>
+              <ColumnDefinition Width=""14""/>
+              <ColumnDefinition Width=""380""/>
+            </Grid.ColumnDefinitions>
+            <Border Grid.Column=""0"" Style=""{StaticResource CardStyle}"" Margin=""0"">
+              <DockPanel>
+                <TextBlock DockPanel.Dock=""Top"" Text=""📋 STREAMER.BOT GLOBAL VARIABLES (LIVE)"" Tag=""i18n:var_list_title"" Style=""{StaticResource CardTitleStyle}"" Margin=""0,0,0,10""/>
+                <ListBox x:Name=""ListPluginVars"" Background=""#17171E"" Foreground=""#F0F0F8"" BorderBrush=""#323242"" BorderThickness=""1""/>
+              </DockPanel>
+            </Border>
+            <Border Grid.Column=""2"" Style=""{StaticResource CardStyle}"" Margin=""0"">
+              <DockPanel>
+                <Border DockPanel.Dock=""Bottom"" Background=""#1A1A24"" BorderBrush=""#323242"" BorderThickness=""1"" CornerRadius=""6"" Padding=""12,10"" Margin=""0,12,0,0"">
+                  <StackPanel>
+                    <TextBlock Text=""➕ Freie Global-Variable setzen"" FontWeight=""SemiBold"" Foreground=""#E8E8F4"" FontSize=""12"" Margin=""0,0,0,8""/>
+                    <TextBox x:Name=""TxtCustomVarKey"" Style=""{StaticResource DarkTextBox}"" Margin=""0,0,0,6""/>
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width=""*""/>
+                        <ColumnDefinition Width=""8""/>
+                        <ColumnDefinition Width=""Auto""/>
+                      </Grid.ColumnDefinitions>
+                      <TextBox x:Name=""TxtCustomVarVal"" Grid.Column=""0"" Style=""{StaticResource DarkTextBox}""/>
+                      <Button x:Name=""BtnCustomVarApply"" Grid.Column=""2"" Content=""Setzen"" Style=""{StaticResource PrimaryButton}"" Padding=""12,6""/>
+                    </Grid>
+                  </StackPanel>
+                </Border>
+                <StackPanel>
+                  <TextBlock Text=""✏️ WERT KORRIGIEREN / LIVE SETZEN"" Style=""{StaticResource CardTitleStyle}"" Margin=""0,0,0,10""/>
+                  <TextBlock x:Name=""TxtVarSelKey"" Text=""Variable auswählen"" FontWeight=""Bold"" Foreground=""#C49BFF"" FontFamily=""Consolas"" Margin=""0,0,0,8""/>
+                  <TextBox x:Name=""TxtVarValue"" Style=""{StaticResource DarkTextBox}"" MinHeight=""56"" AcceptsReturn=""True"" TextWrapping=""Wrap"" Margin=""0,0,0,12""/>
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width=""*""/>
+                      <ColumnDefinition Width=""8""/>
+                      <ColumnDefinition Width=""Auto""/>
+                      <ColumnDefinition Width=""8""/>
+                      <ColumnDefinition Width=""Auto""/>
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name=""BtnVarApply"" Grid.Column=""0"" Content=""✅ Live setzen"" Tag=""i18n:var_btn_apply"" Style=""{StaticResource GreenButton}""/>
+                    <Button x:Name=""BtnVarReset"" Grid.Column=""2"" Content=""↺ Standard"" Style=""{StaticResource DarkButton}""/>
+                    <Button x:Name=""BtnVarUnset"" Grid.Column=""4"" Content=""🗑"" ToolTip=""Variable löschen (Unset)"" Style=""{StaticResource DangerButton}"" Padding=""10,6""/>
+                  </Grid>
+                </StackPanel>
+              </DockPanel>
+            </Border>
+          </Grid>
+        </Grid>
       </Grid>
 
       <!-- TAB 2: SPRACHE & TEXTE (1:1 sbot_overlay_zelda Layout) -->
