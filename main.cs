@@ -4229,7 +4229,7 @@ internal static class Program
         var btnReloadChangelog = (Button)win.FindName("BtnReloadChangelog");
         var btnLogOpenGitHub = (Button)win.FindName("BtnLogOpenGitHub");
         var txtChangelogMeta = (TextBlock)win.FindName("TxtChangelogMeta");
-        var listChangelog = (ListBox)win.FindName("ListChangelog");
+        var pnlChangelogList = (StackPanel)win.FindName("PnlChangelogList");
 
         // Populate Language ComboBox (exact sbot_overlay_zelda items)
         string[] supportedLangs = new string[] { "de", "en", "es", "fr", "pt-br", "tr", "nl", "pl", "custom" };
@@ -4520,9 +4520,8 @@ internal static class Program
                     win.Dispatcher.Invoke(delegate
                     {
                         if (isWindowClosed) return;
-                        if (listChangelog == null) return;
-                        listChangelog.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-                        listChangelog.Items.Clear();
+                        if (pnlChangelogList == null) return;
+                        pnlChangelogList.Children.Clear();
                         if (string.IsNullOrEmpty(json))
                         {
                             if (txtChangelogMeta != null) txtChangelogMeta.Text = UiText("chg_empty", currentUiLang);
@@ -4590,7 +4589,7 @@ internal static class Program
                                 stack.Children.Add(topDock);
                                 stack.Children.Add(new TextBlock { Text = title, Foreground = new SolidColorBrush(Color.FromRgb(240, 240, 248)), FontSize = 12.5, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
                                 card.Child = stack;
-                                listChangelog.Items.Add(card);
+                                pnlChangelogList.Children.Add(card);
                             }
                             if (txtChangelogMeta != null)
                                 txtChangelogMeta.Text = "Quelle: " + GitHubRepoOwner + "/" + GitHubRepoName + " (Branch: " + (isDev ? "dev" : "main") + ")  •  " + arr.Count + " Einträge  •  Stand: " + DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
@@ -6387,7 +6386,9 @@ internal static class Program
             </DockPanel>
             <Border DockPanel.Dock=""Top"" Height=""1"" Background=""#30303E"" Margin=""0,0,0,10""/>
             <TextBlock x:Name=""TxtChangelogMeta"" DockPanel.Dock=""Top"" Text=""Lade Changelog..."" Style=""{StaticResource HintStyle}"" Margin=""0,0,0,10""/>
-            <ListBox x:Name=""ListChangelog"" Background=""#17171E"" Foreground=""#F0F0F8"" BorderBrush=""#323242""/>
+            <ScrollViewer VerticalScrollBarVisibility=""Auto"" HorizontalScrollBarVisibility=""Disabled"">
+              <StackPanel x:Name=""PnlChangelogList"" Margin=""0,0,4,0""/>
+            </ScrollViewer>
           </DockPanel>
         </Border>
       </Grid>
